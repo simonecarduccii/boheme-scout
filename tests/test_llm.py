@@ -33,6 +33,7 @@ def test_client_sends_json_request_and_parses_reply():
     url, body = calls[0]
     assert url == "http://localhost:11434/api/generate"
     assert body["format"] == "json" and body["model"] == "test-model" and body["stream"] is False
+    assert body["think"] is False
 
 
 @pytest.mark.parametrize("reply", ["not json", "[1, 2]"])

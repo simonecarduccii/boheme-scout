@@ -34,8 +34,11 @@ class OllamaClient:
         model: str = "qwen2.5-coder:7b",
         base_url: str = "http://localhost:11434",
         transport: Transport | None = None,
+        *,
+        think: bool = False,
     ) -> None:
         self.model = model
+        self.think = think
         self.url = base_url.rstrip("/") + "/api/generate"
         self._post = transport or _http_post
 
@@ -44,6 +47,7 @@ class OllamaClient:
             "model": self.model,
             "prompt": prompt,
             "stream": False,
+            "think": self.think,
             "format": "json",
             "options": {"temperature": 0},
         }

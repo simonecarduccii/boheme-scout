@@ -173,7 +173,7 @@ Results on 2026-12-10 (local Mac, headless Chromium, `max_steps=15`):
 | Offline baseline (`HeuristicPolicy` + `HeuristicExtractor`) | **0.89** | **0.89** | **5 / 5** | 6.2 | 0.09 s | 0 |
 | Local LLM `qwen2.5-coder:7b`, LLM-only policy | 0.75 | 0.33 | 1 / 5 | 8.2 | 93 s | 0 |
 | Local LLM `qwen2.5-coder:7b`, LLM policy + frontier fallback (current) | **0.86** | **0.67** | **3 / 5** | 10.0 | 123 s | 0 |
-| Local LLM `qwen3:8b` | not run: the model is not installed on the evaluation machine | | | | | |
+| Local LLM `qwen3:8b` (thinking off), LLM policy + frontier fallback | 0.83 | 0.56 | 3 / 5 | 9.2 | 163 s | 0 |
 
 Per task (offline baseline):
 

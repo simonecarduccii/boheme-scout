@@ -26,6 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--url", required=True, help="public page to start from")
     parser.add_argument("--model", default=ScoutConfig.model, help="Ollama model (default: %(default)s)")
     parser.add_argument("--ollama-url", default=ScoutConfig.ollama_url)
+    parser.add_argument("--think", action="store_true", help="enable Ollama thinking mode")
     parser.add_argument("--offline", action="store_true", help="heuristic policy/extractor, no LLM")
     parser.add_argument("--max-steps", type=int, default=ScoutConfig.max_steps)
     parser.add_argument("--session-limit", type=int, default=ScoutConfig.session_page_limit)
@@ -55,7 +56,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.offline:
         policy, extractor, judge = HeuristicPolicy(), HeuristicExtractor(), Judge()
     else:
-        client = OllamaClient(config.model, config.ollama_url)
+        client = OllamaClient(config.model, config.ollama_url, think=args.think)
         policy, extractor, judge = OllamaPolicy(client), OllamaExtractor(client), Judge(client)
 
     with read_only_session(config, headless=not args.headed) as (page, blocked):

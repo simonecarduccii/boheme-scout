@@ -40,13 +40,14 @@ TASKS = Path(__file__).with_name("tasks.json")
 def _components(args: argparse.Namespace, config: ScoutConfig):
     if not args.llm:
         return HeuristicPolicy(), HeuristicExtractor(), Judge()
-    client = OllamaClient(config.model, config.ollama_url)
+    client = OllamaClient(config.model, config.ollama_url, think=args.think)
     return OllamaPolicy(client), OllamaExtractor(client), Judge(client)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--llm", action="store_true", help="use local Ollama instead of the offline baseline")
+    parser.add_argument("--think", action="store_true", help="enable Ollama thinking mode")
     parser.add_argument("--model", default=ScoutConfig.model)
     parser.add_argument("--max-steps", type=int, default=15)
     parser.add_argument("--out", default="runs/eval")
