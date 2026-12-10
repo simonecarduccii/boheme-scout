@@ -124,7 +124,7 @@ The exit code is `0` when the goal was reached and `1` otherwise.
 ## Tests
 
 ```sh
-pytest -q        # 66 tests, ~2 s, no network and no Ollama
+pytest -q        # 68 tests, ~2 s, no network and no Ollama
 ```
 
 The tests use **fictional local sites** in `tests/sites/`, served on two localhost ports that stand in
@@ -171,7 +171,9 @@ Results on 2026-12-10 (local Mac, headless Chromium, `max_steps=15`):
 | Mode | Card precision | Card recall | Goals reached | Mean steps | Mean time / goal | Writes reaching server |
 |---|---|---|---|---|---|---|
 | Offline baseline (`HeuristicPolicy` + `HeuristicExtractor`) | **0.89** | **0.89** | **5 / 5** | 6.2 | 0.09 s | 0 |
-| Local LLM, `qwen2.5-coder:7b` (policy + extractor + judge) | 0.75 | 0.33 | 1 / 5 | 8.2 | 93 s | 0 |
+| Local LLM `qwen2.5-coder:7b`, LLM-only policy | 0.75 | 0.33 | 1 / 5 | 8.2 | 93 s | 0 |
+| Local LLM `qwen2.5-coder:7b`, LLM policy + frontier fallback (current) | **0.86** | **0.67** | **3 / 5** | 10.0 | 123 s | 0 |
+| Local LLM `qwen3:8b` | not run: the model is not installed on the evaluation machine | | | | | |
 
 Per task (offline baseline):
 
@@ -196,9 +198,15 @@ Where the errors come from:
   screen. In the first version of the prompt it had no memory of visited pages, and it spent all
   15 steps alternating between "Open call" and the same portfolio. Listing visited URLs and flagging
   visited links in the prompt (`OllamaPolicy`) fixed the oscillation but not the early stop.
-  The extractor and the judge behaved well on the pages the model did open. Obvious next steps:
-  a frontier (like the heuristic one) that the LLM only *ranks*, a stronger model such as `qwen3:8b`,
-  or refusing `done` while unvisited, relevant links remain.
+- **Fix: a frontier fallback.** `OllamaPolicy` now keeps the same safe-link frontier as the heuristic
+  policy. When the model says `done` or reopens a visited page while unvisited links remain, the
+  best-ranked frontier link is opened instead, and the trace records it as `fallback`. The model's own
+  choices are kept otherwise. This raised recall from 0.33 to 0.67 and goals reached from 1 to 3
+  (1–5 overrides per task).
+- **Remaining LLM misses are extraction misses.** In task 1 the agent opened all eight artists, but the
+  7B extractor did not return Marta Greco and Luca Bianchi as Turin photographers. In task 3 it missed
+  Elena Marino. A stronger model (for example `qwen3:8b`) or a hybrid extractor that prefers JSON-LD when
+  present are the next steps.
 - **The guard worked against a real model.** In one task the LLM tried to click "Sign up to the
   newsletter". The guard blocked the attempt, recorded it in the trace, and the run continued.
   Every run aborted the fake Instagram auto-like POST, and the servers recorded 0 writes.
@@ -242,3 +250,7 @@ agent/cli.py      python -m agent / boheme-scout
 eval/             run_eval.py · tasks.json
 tests/sites/      fictional fixture sites (web/ and instagram/)
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 Simone Carducci.

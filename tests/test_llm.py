@@ -79,3 +79,22 @@ def test_policy_flags_visited_pages():
     policy.choose(ScoutQuery.parse("x"), OBS, [])
     policy.choose(ScoutQuery.parse("x"), here, [])
     assert "[0] Artists -> https://w.example/artists/ (ALREADY VISITED)" in calls[-1][1]["prompt"]
+
+
+def test_policy_falls_back_to_frontier_when_model_gives_up():
+    page = Observation(url="https://w.example/", links=[
+        Link(0, "Open call", "https://w.example/open-call"),
+        Link(1, "Ada Rossi portfolio", "https://w.example/artists/ada"),
+    ])
+    policy = OllamaPolicy(fake_client('{"action": "done", "reason": "all visited"}'))
+    action = policy.choose(ScoutQuery.parse("photographers in Turin"), page, [])
+    assert action["action"] == "click_link" and action["link_id"] == 1
+    assert action["reason"].startswith("fallback") and policy.overrides == 1
+
+
+def test_policy_keeps_model_choice_and_allows_done_when_nothing_is_left():
+    page = Observation(url="https://w.example/", links=[Link(0, "Ada Rossi", "https://w.example/artists/ada")])
+    policy = OllamaPolicy(fake_client('{"action": "click_link", "link_id": 0}'))
+    assert policy.choose(ScoutQuery.parse("x"), page, []) == {"action": "click_link", "link_id": 0}
+    done = OllamaPolicy(fake_client('{"action": "done"}'))
+    assert done.choose(ScoutQuery.parse("x"), Observation(url="https://w.example/"), []) == {"action": "done"}

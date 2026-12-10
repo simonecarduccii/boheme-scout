@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Read-only, local-LLM browser agent that scouts emerging artists for an art magazine"
 readme = "README.md"
 requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Simone Carducci" }]
 dependencies = ["playwright>=1.40"]
 
 [project.optional-dependencies]

@@ -45,6 +45,11 @@ class HeuristicPolicy:
         self._order = 0
 
     def choose(self, query: ScoutQuery, observation: Observation, history: list[dict[str, Any]]) -> RawAction:
+        self.update(query, observation)
+        return self.pop(observation)
+
+    def update(self, query: ScoutQuery, observation: Observation) -> None:
+        """Mark the current page visited and add its safe, unseen links to the frontier."""
         self._visited.add(urldefrag(observation.url).url)
         keywords = query.keywords
         for link in observation.links:
@@ -53,11 +58,24 @@ class HeuristicPolicy:
                 continue
             self._order += 1
             self._frontier[url] = (self._rank(link.text + " " + url, keywords), -self._order)
+
+    def mark_visited(self, url: str) -> None:
+        url = urldefrag(url).url
+        self._visited.add(url)
+        self._frontier.pop(url, None)
+
+    def is_visited(self, url: str) -> bool:
+        return urldefrag(url).url in self._visited
+
+    def has_unvisited(self) -> bool:
+        return bool(self._frontier)
+
+    def pop(self, observation: Observation) -> RawAction:
+        """Open the best-ranked unvisited link, or ``done`` when none is left."""
         if not self._frontier:
             return {"action": "done", "reason": "no unvisited links left"}
         best = max(self._frontier, key=self._frontier.__getitem__)
-        del self._frontier[best]
-        self._visited.add(best)
+        self.mark_visited(best)
         on_page = next((lk for lk in observation.links if urldefrag(lk.href).url == best), None)
         if on_page is not None:
             return {"action": "click_link", "link_id": on_page.id, "reason": "best-ranked link"}
@@ -112,9 +130,11 @@ class OllamaPolicy:
     the prompt.
     """
 
-    def __init__(self, client: OllamaClient) -> None:
+    def __init__(self, client: OllamaClient, *, fallback: bool = True) -> None:
         self.client = client
         self.visited: set[str] = set()
+        self.frontier = HeuristicPolicy() if fallback else None
+        self.overrides = 0
 
     def choose(self, query: ScoutQuery, observation: Observation, history: list[dict[str, Any]]) -> RawAction:
         self.visited.add(urldefrag(observation.url).url)
@@ -131,6 +151,40 @@ class OllamaPolicy:
             page=observation.to_prompt(visited=frozenset(self.visited)),
         )
         try:
-            return self.client.generate_json(prompt)
+            action = self.client.generate_json(prompt)
         except LLMError as error:
             return {"action": "invalid", "reason": str(error)}
+        return self._guard_against_giving_up(query, observation, action)
+
+    def _guard_against_giving_up(self, query: ScoutQuery, observation: Observation, action: RawAction) -> RawAction:
+        """Small models often say ``done`` or reopen a visited page while good links remain.
+
+        In that case the heuristic frontier picks the next page instead; otherwise
+        the model's choice stands and its target is removed from the frontier.
+        """
+        if self.frontier is None:
+            return action
+        self.frontier.update(query, observation)
+        target = _target_url(action, observation)
+        gives_up = action.get("action") == "done" or (target is not None and self.frontier.is_visited(target))
+        if gives_up and self.frontier.has_unvisited():
+            self.overrides += 1
+            fallback = self.frontier.pop(observation)
+            fallback["reason"] = f"fallback: model proposed {str(action)[:80]}"
+            return fallback
+        if target is not None:
+            self.frontier.mark_visited(target)
+        return action
+
+
+def _target_url(action: RawAction, observation: Observation) -> str | None:
+    """URL a raw (unvalidated) action would open, if any."""
+    if action.get("action") == "navigate" and isinstance(action.get("url"), str):
+        return action["url"]
+    if action.get("action") in {"click_link", "click"}:
+        try:
+            link = observation.link(int(action.get("link_id")))
+        except (TypeError, ValueError):
+            return None
+        return link.href if link else None
+    return None
