@@ -18,10 +18,27 @@ from urllib.parse import urlparse
 from .observe import Link, Observation
 
 ALLOWED_ACTIONS = frozenset({"navigate", "scroll", "read", "click_link", "done"})
-FORBIDDEN_ACTIONS = frozenset({
-    "like", "unlike", "follow", "unfollow", "message", "dm", "comment", "reply",
-    "post", "share", "save", "type", "fill", "submit", "login", "upload", "press",
-})
+FORBIDDEN_ACTIONS = frozenset(
+    {
+        "like",
+        "unlike",
+        "follow",
+        "unfollow",
+        "message",
+        "dm",
+        "comment",
+        "reply",
+        "post",
+        "share",
+        "save",
+        "type",
+        "fill",
+        "submit",
+        "login",
+        "upload",
+        "press",
+    }
+)
 _ALIASES = {"click": "click_link", "click-link": "click_link", "goto": "navigate", "finish": "done"}
 
 # Links whose label or target would perform (or lead to) an account interaction.

@@ -44,7 +44,9 @@ THEMES: dict[str, tuple[str, ...]] = {
     "materials": ("material", "materia"),
 }
 _NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "a few": 3, "some": 3}
-_BASED_IN = re.compile(r"(?:based in|lives and works in|living in|from)\s+([A-Z][a-zà-ü]+)")
+_CITY = r"([A-Z][a-zà-ü]+)"
+# "based in Turin", "lives and works in Milan", ... and the compound "Bologna-based".
+_BASED_IN = re.compile(rf"(?:based in|lives and works in|living in|from)\s+{_CITY}|{_CITY}-based\b")
 
 
 def _find(vocab: dict[str, tuple[str, ...]], text: str) -> list[str]:
@@ -59,17 +61,19 @@ def _find(vocab: dict[str, tuple[str, ...]], text: str) -> list[str]:
 
 
 def find_mediums(text: str) -> list[str]:
+    """Canonical mediums mentioned in ``text`` ("photographer" -> "photography")."""
     return _find(MEDIUMS, text)
 
 
 def find_themes(text: str) -> list[str]:
+    """Canonical themes mentioned in ``text``."""
     return _find(THEMES, text)
 
 
 def find_area(text: str) -> str:
     """Best guess of where an artist is based: an explicit "based in X" wins over the first city mentioned."""
     for match in _BASED_IN.finditer(text):
-        areas = _find(AREAS, match.group(1))
+        areas = _find(AREAS, match.group(1) or match.group(2))
         if areas:
             return areas[0]
     areas = _find(AREAS, text)
@@ -95,6 +99,7 @@ class ScoutQuery:
 
     @classmethod
     def parse(cls, goal: str, default_count: int = 3) -> ScoutQuery:
+        """Extract medium, area, themes and the number of artists wanted from ``goal``."""
         lowered = goal.lower()
         count = next((n for word, n in _NUMBERS.items() if re.search(rf"\b{word}\b", lowered)), None)
         digits = re.search(r"\b(\d{1,2})\b", lowered)
@@ -118,25 +123,27 @@ class ScoutQuery:
 
     def score(self, card: ArtistCard) -> Score:
         """Score in [0, 1]. Each criterion named in the goal must be met at least partially."""
-        reasons, parts, hard_ok = [], [], True
+        reasons: list[str] = []
+        parts: list[float] = []
+        hard_ok = True
         if self.mediums:
-            hit = self.mediums & set(card.medium)
-            parts.append(1.0 if hit else 0.0)
-            hard_ok &= bool(hit)
-            if hit:
-                reasons.append("works in " + ", ".join(sorted(hit)))
+            mediums = self.mediums & set(card.medium)
+            parts.append(1.0 if mediums else 0.0)
+            hard_ok = hard_ok and bool(mediums)
+            if mediums:
+                reasons.append("works in " + ", ".join(sorted(mediums)))
         if self.areas:
-            hit = card.area in self.areas
-            parts.append(1.0 if hit else 0.0)
-            hard_ok &= hit
-            if hit:
+            in_area = card.area in self.areas
+            parts.append(1.0 if in_area else 0.0)
+            hard_ok = hard_ok and in_area
+            if in_area:
                 reasons.append(f"based in {card.area}")
         if self.themes:
-            hit = self.themes & set(card.themes)
-            parts.append(len(hit) / len(self.themes))
-            hard_ok &= bool(hit)
-            if hit:
-                reasons.append("themes: " + ", ".join(sorted(hit)))
+            themes = self.themes & set(card.themes)
+            parts.append(len(themes) / len(self.themes))
+            hard_ok = hard_ok and bool(themes)
+            if themes:
+                reasons.append("themes: " + ", ".join(sorted(themes)))
         value = sum(parts) / len(parts) if parts else 0.0
         if card.collaborations:
             reasons.append(f"{len(card.collaborations)} visible collaboration(s)")

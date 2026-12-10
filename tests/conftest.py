@@ -33,8 +33,7 @@ def browser() -> Iterator[Any]:
 @pytest.fixture
 def config(sites: LocalSites) -> ScoutConfig:
     """Test config: no politeness delay, fake Instagram recognised and enabled."""
-    return ScoutConfig(max_steps=8, delay_range=(0.0, 0.0), allow_instagram=True,
-                       instagram_hosts=(sites.ig_netloc,))
+    return ScoutConfig(max_steps=8, delay_range=(0.0, 0.0), allow_instagram=True, instagram_hosts=(sites.ig_netloc,))
 
 
 @pytest.fixture

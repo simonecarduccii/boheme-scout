@@ -16,8 +16,19 @@ dist/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+bench-ci.*
 
-# local indexes / caches
+# local indexes / embeddings / caches (never committed)
+*.npy
+*.npz
+*.pkl
+*.parquet
+embeddings/
+index/
 *.index
 *.faiss
 *.sqlite

@@ -9,7 +9,7 @@ from urllib.parse import urldefrag
 
 from .actions import ActionError, check_link
 from .llm import LLMError, OllamaClient
-from .observe import Observation
+from .observe import Link, Observation
 from .query import ScoutQuery
 
 RawAction = dict[str, Any]
@@ -19,6 +19,8 @@ _SCOUTING_WORDS = ("artist", "portfolio", "exhibition", "mostra", "show", "profi
 
 
 class Policy(Protocol):
+    """Proposes the next raw action; the loop validates it before anything runs."""
+
     def choose(self, query: ScoutQuery, observation: Observation, history: list[dict[str, Any]]) -> RawAction: ...
 
 
@@ -29,6 +31,7 @@ class ScriptedPolicy:
         self._actions = iter(actions)
 
     def choose(self, query: ScoutQuery, observation: Observation, history: list[dict[str, Any]]) -> RawAction:
+        """Next scripted action, or ``done`` once the script is exhausted."""
         return next(self._actions, {"action": "done", "reason": "script exhausted"})
 
 
@@ -45,6 +48,7 @@ class HeuristicPolicy:
         self._order = 0
 
     def choose(self, query: ScoutQuery, observation: Observation, history: list[dict[str, Any]]) -> RawAction:
+        """Add this page's links to the frontier and open the best unvisited one."""
         self.update(query, observation)
         return self.pop(observation)
 
@@ -60,14 +64,17 @@ class HeuristicPolicy:
             self._frontier[url] = (self._rank(link.text + " " + url, keywords), -self._order)
 
     def mark_visited(self, url: str) -> None:
+        """Record ``url`` as opened (fragment ignored) and drop it from the frontier."""
         url = urldefrag(url).url
         self._visited.add(url)
         self._frontier.pop(url, None)
 
     def is_visited(self, url: str) -> bool:
+        """Whether ``url`` (fragment ignored) has already been opened."""
         return urldefrag(url).url in self._visited
 
     def has_unvisited(self) -> bool:
+        """Whether the frontier still holds a safe link that was never opened."""
         return bool(self._frontier)
 
     def pop(self, observation: Observation) -> RawAction:
@@ -82,7 +89,7 @@ class HeuristicPolicy:
         return {"action": "navigate", "url": best, "reason": "best-ranked link from an earlier page"}
 
     @staticmethod
-    def _safe(link: Any) -> bool:
+    def _safe(link: Link) -> bool:
         try:
             check_link(link)
         except ActionError:
@@ -135,8 +142,10 @@ class OllamaPolicy:
         self.visited: set[str] = set()
         self.frontier = HeuristicPolicy() if fallback else None
         self.overrides = 0
+        self._last_in_page: str | None = None
 
     def choose(self, query: ScoutQuery, observation: Observation, history: list[dict[str, Any]]) -> RawAction:
+        """Ask the model for one action; an LLM failure becomes an ``invalid`` action."""
         self.visited.add(urldefrag(observation.url).url)
         recent = [f"{str(h['action'])[:80]} -> {h['status']} {h['detail']}".strip() for h in history[-6:]]
         prompt = _POLICY_PROMPT.format(
@@ -157,17 +166,23 @@ class OllamaPolicy:
         return self._guard_against_giving_up(query, observation, action)
 
     def _guard_against_giving_up(self, query: ScoutQuery, observation: Observation, action: RawAction) -> RawAction:
-        """Small models often say ``done`` or reopen a visited page while good links remain.
+        """Small models often stall while good links remain: they say ``done``, reopen a
+        visited page, or keep scrolling/reading the same page.
 
         In that case the heuristic frontier picks the next page instead; otherwise
-        the model's choice stands and its target is removed from the frontier.
+        the model's choice stands and its target is removed from the frontier. One
+        scroll or read per page is allowed; a second in a row on the same URL is a stall.
         """
         if self.frontier is None:
             return action
         self.frontier.update(query, observation)
         target = _target_url(action, observation)
-        gives_up = action.get("action") == "done" or (target is not None and self.frontier.is_visited(target))
+        in_page = action.get("action") in {"scroll", "read"}
+        stalls = in_page and self._last_in_page == observation.url
+        self._last_in_page = observation.url if in_page else None
+        gives_up = action.get("action") == "done" or stalls or (target is not None and self.frontier.is_visited(target))
         if gives_up and self.frontier.has_unvisited():
+            self._last_in_page = None
             self.overrides += 1
             fallback = self.frontier.pop(observation)
             fallback["reason"] = f"fallback: model proposed {str(action)[:80]}"
@@ -179,12 +194,13 @@ class OllamaPolicy:
 
 def _target_url(action: RawAction, observation: Observation) -> str | None:
     """URL a raw (unvalidated) action would open, if any."""
-    if action.get("action") == "navigate" and isinstance(action.get("url"), str):
-        return action["url"]
+    url = action.get("url")
+    if action.get("action") == "navigate" and isinstance(url, str):
+        return url
     if action.get("action") in {"click_link", "click"}:
         try:
-            link = observation.link(int(action.get("link_id")))
-        except (TypeError, ValueError):
+            link = observation.link(int(action["link_id"]))
+        except (KeyError, TypeError, ValueError):
             return None
         return link.href if link else None
     return None

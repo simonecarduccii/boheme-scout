@@ -17,10 +17,27 @@ from agent.observe import Link
 from agent.policy import ScriptedPolicy
 
 
-@pytest.mark.parametrize("verb", [
-    "like", "unlike", "follow", "unfollow", "message", "dm", "comment",
-    "reply", "post", "share", "save", "type", "fill", "submit", "login", "upload",
-])
+@pytest.mark.parametrize(
+    "verb",
+    [
+        "like",
+        "unlike",
+        "follow",
+        "unfollow",
+        "message",
+        "dm",
+        "comment",
+        "reply",
+        "post",
+        "share",
+        "save",
+        "type",
+        "fill",
+        "submit",
+        "login",
+        "upload",
+    ],
+)
 def test_interaction_verbs_are_blocked(verb):
     with pytest.raises(BlockedActionError, match="read-only"):
         parse_action({"action": verb, "link_id": 0, "text": "hi"})
@@ -36,15 +53,18 @@ def test_click_needs_a_link_not_a_selector():
     assert parse_action({"action": "click", "link_id": "3"}).link_id == 3
 
 
-@pytest.mark.parametrize("text, href", [
-    ("Follow", "https://www.instagram.com/someone/"),
-    ("Message", "https://www.instagram.com/someone/"),
-    ("Log in", "https://www.instagram.com/accounts/login/"),
-    ("photo", "https://www.instagram.com/p/Cx1/like/"),
-    ("", "https://www.instagram.com/direct/inbox/"),
-    ("Contact", "mailto:artist@example.org"),
-    ("x", "javascript:void(0)"),
-])
+@pytest.mark.parametrize(
+    ("text", "href"),
+    [
+        ("Follow", "https://www.instagram.com/someone/"),
+        ("Message", "https://www.instagram.com/someone/"),
+        ("Log in", "https://www.instagram.com/accounts/login/"),
+        ("photo", "https://www.instagram.com/p/Cx1/like/"),
+        ("", "https://www.instagram.com/direct/inbox/"),
+        ("Contact", "mailto:artist@example.org"),
+        ("x", "javascript:void(0)"),
+    ],
+)
 def test_interaction_links_are_blocked(text, href):
     with pytest.raises(BlockedActionError):
         check_link(Link(0, text, href))
@@ -84,8 +104,9 @@ def test_blocked_actions_on_fake_instagram_do_nothing(sites, run_scout):
 
 
 def test_instagram_is_opt_in(sites, run_scout, config):
-    result = run_scout(ScriptedPolicy([]), "photographers", sites.ig + "/ada.rossi.photo/",
-                       replace(config, allow_instagram=False))
+    result = run_scout(
+        ScriptedPolicy([]), "photographers", sites.ig + "/ada.rossi.photo/", replace(config, allow_instagram=False)
+    )
     assert result.steps == 0 and not result.success
     assert "Instagram is disabled" in result.stop_reason
 

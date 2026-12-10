@@ -30,8 +30,7 @@ class FakeClock:
 def make_guard(robots: str | None = ALLOW_ALL, **overrides) -> tuple[CrawlGuard, FakeClock]:
     clock = FakeClock()
     config = ScoutConfig(**{"delay_range": (2.0, 6.0), **overrides})
-    guard = CrawlGuard(config, robots_fetcher=lambda url: robots, sleep=clock.sleep,
-                       clock=clock, rng=random.Random(7))
+    guard = CrawlGuard(config, robots_fetcher=lambda url: robots, sleep=clock.sleep, clock=clock, rng=random.Random(7))
     return guard, clock
 
 
@@ -74,13 +73,16 @@ def test_denied_pages_do_not_consume_budget_or_wait():
     assert guard.pages_loaded == 1 and clock.sleeps == []
 
 
-@pytest.mark.parametrize("robots, allowed", [
-    ("User-agent: *\nDisallow: /\n", False),
-    ("User-agent: boheme-scout\nDisallow: /\n", False),
-    ("User-agent: otherbot\nDisallow: /\n", True),
-    ("", True),      # no robots.txt (404)
-    (None, False),   # unreachable: be conservative
-])
+@pytest.mark.parametrize(
+    ("robots", "allowed"),
+    [
+        ("User-agent: *\nDisallow: /\n", False),
+        ("User-agent: boheme-scout\nDisallow: /\n", False),
+        ("User-agent: otherbot\nDisallow: /\n", True),
+        ("", True),  # no robots.txt (404)
+        (None, False),  # unreachable: be conservative
+    ],
+)
 def test_robots_rules(robots, allowed):
     guard, _ = make_guard(robots=robots)
     assert guard.admit("https://a.example/artists/").allowed is allowed

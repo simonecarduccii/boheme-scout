@@ -25,9 +25,11 @@ def build_graph(cards: Iterable[ArtistCard]) -> dict[str, Any]:
                 other = known.get(name_key(target))
                 if other is None or other == card.name:
                     continue
-                pair = tuple(sorted((card.name, other))) if kind == "collaboration" else (card.name, other)
-                if (kind, *pair) in seen:
+                source, target_name = card.name, other
+                if kind == "collaboration" and target_name < source:  # undirected: one canonical order
+                    source, target_name = target_name, source
+                if (kind, source, target_name) in seen:
                     continue
-                seen.add((kind, *pair))
-                edges.append({"source": pair[0], "target": pair[1], "type": kind})
+                seen.add((kind, source, target_name))
+                edges.append({"source": source, "target": target_name, "type": kind})
     return {"nodes": nodes, "edges": edges}

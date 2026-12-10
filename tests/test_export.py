@@ -11,12 +11,25 @@ from agent.export.notion import to_notion_pages
 from agent.graph import build_graph
 
 CARDS = [
-    ArtistCard(name="Ada Rossi", links=["https://w.example/ada"], medium=["photography"], area="Turin",
-               themes=["urban memory"], public_contacts=["ada@example.org"],
-               collaborations=["Luca Bianchi", "@stranger"], follows=["Luca Bianchi"],
-               match_reason="works in photography", score=1.0),
-    ArtistCard(name="Luca Bianchi", medium=["photography"], area="Turin",
-               collaborations=["Ada Rossi"], follows=["Ada Rossi", "Nobody Known"]),
+    ArtistCard(
+        name="Ada Rossi",
+        links=["https://w.example/ada"],
+        medium=["photography"],
+        area="Turin",
+        themes=["urban memory"],
+        public_contacts=["ada@example.org"],
+        collaborations=["Luca Bianchi", "@stranger"],
+        follows=["Luca Bianchi"],
+        match_reason="works in photography",
+        score=1.0,
+    ),
+    ArtistCard(
+        name="Luca Bianchi",
+        medium=["photography"],
+        area="Turin",
+        collaborations=["Ada Rossi"],
+        follows=["Ada Rossi", "Nobody Known"],
+    ),
 ]
 
 

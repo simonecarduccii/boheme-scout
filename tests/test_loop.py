@@ -49,15 +49,17 @@ def test_impossible_goal_stops_at_step_limit(sites, run_scout, config):
 
 
 def test_invalid_actions_are_recorded_and_the_run_continues(sites, run_scout):
-    policy = ScriptedPolicy([
-        {"action": "fly"},
-        "not even an object",
-        {"action": "click_link"},
-        {"action": "click_link", "link_id": 999},
-        {"action": "navigate", "url": "javascript:alert(1)"},
-        {"action": "navigate", "url": sites.web + "/artists/ada-rossi.html"},
-        {"action": "navigate", "url": sites.web + "/artists/luca-bianchi.html"},
-    ])
+    policy = ScriptedPolicy(
+        [
+            {"action": "fly"},
+            "not even an object",
+            {"action": "click_link"},
+            {"action": "click_link", "link_id": 999},
+            {"action": "navigate", "url": "javascript:alert(1)"},
+            {"action": "navigate", "url": sites.web + "/artists/ada-rossi.html"},
+            {"action": "navigate", "url": sites.web + "/artists/luca-bianchi.html"},
+        ]
+    )
     result = run_scout(policy, "two photographers in Turin", sites.web + "/")
 
     assert [t["status"] for t in result.trace] == ["invalid"] * 5 + ["ok", "ok"]

@@ -22,8 +22,12 @@ def fake_client(reply: str, calls: list | None = None) -> OllamaClient:
     return OllamaClient(model="test-model", transport=transport)
 
 
-OBS = Observation(url="https://w.example/artists/", title="Artists",
-                  text="Artists", links=[Link(0, "Ada Rossi", "https://w.example/artists/ada")])
+OBS = Observation(
+    url="https://w.example/artists/",
+    title="Artists",
+    text="Artists",
+    links=[Link(0, "Ada Rossi", "https://w.example/artists/ada")],
+)
 
 
 def test_client_sends_json_request_and_parses_reply():
@@ -57,12 +61,21 @@ def test_policy_turns_garbage_into_an_invalid_action():
 
 
 def test_extractor_canonicalizes_llm_output():
-    reply = json.dumps({"artists": [
-        {"name": "Ada Rossi", "medium": ["Photographer"], "area": "Torino, IT", "themes": ["Urban memory"],
-         "public_contacts": "ada@example.org"},
-        {"name": ""},
-        "garbage",
-    ]})
+    reply = json.dumps(
+        {
+            "artists": [
+                {
+                    "name": "Ada Rossi",
+                    "medium": ["Photographer"],
+                    "area": "Torino, IT",
+                    "themes": ["Urban memory"],
+                    "public_contacts": "ada@example.org",
+                },
+                {"name": ""},
+                "garbage",
+            ]
+        }
+    )
     [card] = OllamaExtractor(fake_client(reply)).extract(OBS)
     assert card.medium == ["photography"] and card.area == "Turin" and card.themes == ["urban memory"]
     assert card.public_contacts == ["ada@example.org"]
@@ -83,10 +96,13 @@ def test_policy_flags_visited_pages():
 
 
 def test_policy_falls_back_to_frontier_when_model_gives_up():
-    page = Observation(url="https://w.example/", links=[
-        Link(0, "Open call", "https://w.example/open-call"),
-        Link(1, "Ada Rossi portfolio", "https://w.example/artists/ada"),
-    ])
+    page = Observation(
+        url="https://w.example/",
+        links=[
+            Link(0, "Open call", "https://w.example/open-call"),
+            Link(1, "Ada Rossi portfolio", "https://w.example/artists/ada"),
+        ],
+    )
     policy = OllamaPolicy(fake_client('{"action": "done", "reason": "all visited"}'))
     action = policy.choose(ScoutQuery.parse("photographers in Turin"), page, [])
     assert action["action"] == "click_link" and action["link_id"] == 1
@@ -99,3 +115,15 @@ def test_policy_keeps_model_choice_and_allows_done_when_nothing_is_left():
     assert policy.choose(ScoutQuery.parse("x"), page, []) == {"action": "click_link", "link_id": 0}
     done = OllamaPolicy(fake_client('{"action": "done"}'))
     assert done.choose(ScoutQuery.parse("x"), Observation(url="https://w.example/"), []) == {"action": "done"}
+
+
+def test_policy_breaks_scroll_loops_with_the_frontier():
+    page = Observation(url="https://w.example/marta", links=[Link(0, "Luca Bianchi", "https://w.example/artists/luca")])
+    policy = OllamaPolicy(fake_client('{"action": "scroll", "reason": "look for more"}'))
+    query = ScoutQuery.parse("photographers in Turin")
+    assert policy.choose(query, page, [])["action"] == "scroll"  # one scroll per page is fine
+    second = policy.choose(query, page, [])
+    assert second["action"] == "click_link" and second["reason"].startswith("fallback")
+    assert policy.overrides == 1
+    # with nothing left to open, the model's scroll stands
+    assert policy.choose(query, page, [])["action"] == "scroll"
