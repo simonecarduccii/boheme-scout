@@ -1,0 +1,27 @@
+[
+  {
+    "goal": "three emerging photographers in Turin for the open call",
+    "start": "web:/",
+    "expected": ["Ada Rossi", "Luca Bianchi", "Marta Greco"]
+  },
+  {
+    "goal": "one painter based in Milan",
+    "start": "web:/",
+    "expected": ["Giulia Conti"]
+  },
+  {
+    "goal": "two artists in Milan working on identity",
+    "start": "web:/exhibitions/",
+    "expected": ["Giulia Conti", "Elena Marino"]
+  },
+  {
+    "goal": "one illustrator in Bologna",
+    "start": "ig:/ada.rossi.photo/",
+    "expected": ["Paolo Ferri"]
+  },
+  {
+    "goal": "two photographers in Turin working on public space",
+    "start": "ig:/ada.rossi.photo/",
+    "expected": ["Ada Rossi", "Luca Bianchi"]
+  }
+]
