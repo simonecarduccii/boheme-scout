@@ -37,9 +37,11 @@ class ScoutResult:
 
     @property
     def graph(self) -> dict[str, Any]:
+        """Relationship graph among every artist seen during the session."""
         return build_graph(self.seen)
 
     def summary(self) -> dict[str, Any]:
+        """JSON-friendly overview (no trace, no full cards)."""
         return {
             "goal": self.goal,
             "start_url": self.start_url,
@@ -76,24 +78,34 @@ class Scout:
         self.blocked_requests = blocked_requests if blocked_requests is not None else []
 
     def run(self, goal: str, start_url: str) -> ScoutResult:
+        """Scout from ``start_url`` until the goal is met, the policy stops or the step limit hits."""
         query = ScoutQuery.parse(goal)
-        book, trace = CardBook(), []
+        book = CardBook()
+        trace: list[dict[str, Any]] = []
         started = time.monotonic()
 
         def finish(reason: str, verdict: Verdict | None = None) -> ScoutResult:
             matches = book.ranked(query)
             return ScoutResult(
-                goal=goal, start_url=start_url,
-                success=bool(verdict and verdict.satisfied), stop_reason=reason,
-                steps=len(trace), elapsed_s=time.monotonic() - started,
-                cards=matches, seen=book.all(), trace=trace,
+                goal=goal,
+                start_url=start_url,
+                success=bool(verdict and verdict.satisfied),
+                stop_reason=reason,
+                steps=len(trace),
+                elapsed_s=time.monotonic() - started,
+                cards=matches,
+                seen=book.all(),
+                trace=trace,
                 blocked_requests=list(self.blocked_requests),
             )
 
         decision = self.guard.admit(start_url)
         if not decision.allowed:
             return finish(f"start URL refused: {decision.reason}")
-        self.page.goto(start_url, wait_until="domcontentloaded")
+        try:
+            self.page.goto(start_url, wait_until="domcontentloaded")
+        except PlaywrightError as error:
+            return finish(f"start URL failed to load: {str(error).splitlines()[0]}")
 
         while True:
             observation = observe(self.page, self.config.max_text_chars)
@@ -107,9 +119,14 @@ class Scout:
 
             raw = self.policy.choose(query, observation, trace)
             record: dict[str, Any] = {
-                "step": len(trace) + 1, "url": observation.url, "action": raw,
-                "status": "ok", "detail": "", "target": None,
-                "matches": [c.name for c in matches], "t": round(time.monotonic() - started, 3),
+                "step": len(trace) + 1,
+                "url": observation.url,
+                "action": raw,
+                "status": "ok",
+                "detail": "",
+                "target": None,
+                "matches": [c.name for c in matches],
+                "t": round(time.monotonic() - started, 3),
             }
             trace.append(record)
             try:

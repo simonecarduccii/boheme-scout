@@ -75,15 +75,18 @@ def _parse_json_ld(blocks: list[str]) -> list[dict[str, Any]]:
             data = json.loads(block)
         except (json.JSONDecodeError, TypeError):
             continue
-        candidates = data if isinstance(data, list) else data.get("@graph", [data])
-        items += [c for c in candidates if isinstance(c, dict)]
+        if isinstance(data, dict):
+            data = data.get("@graph", [data])
+        if isinstance(data, list):
+            items += [c for c in data if isinstance(c, dict)]
     return items
 
 
 def observe(page: Any, max_text_chars: int = 4000) -> Observation:
     """Snapshot ``page`` (a Playwright sync ``Page``) into an Observation."""
     raw = page.evaluate(_SNAPSHOT_JS)
-    links, seen = [], set()
+    links: list[Link] = []
+    seen: set[str] = set()
     for item in raw["links"]:
         href = item["href"]
         if href in seen:

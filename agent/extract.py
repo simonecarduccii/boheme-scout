@@ -1,18 +1,20 @@
 """Extract artist cards from an observation.
 
-Two interchangeable extractors:
+Three interchangeable extractors:
 
 * :class:`HeuristicExtractor` reads schema.org JSON-LD (``Person``, exhibition
   events, co-authored works) and Open Graph ``profile`` pages. Deterministic,
   offline, used by the tests and the baseline evaluation.
 * :class:`OllamaExtractor` asks the local LLM, then canonicalizes the answer
   with the same vocabulary so scoring stays comparable.
+* :class:`HybridExtractor` trusts structured data when a page has it and asks
+  the LLM only about the rest (the default in LLM mode).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Any, Protocol
 
 from .cards import ArtistCard
@@ -30,6 +32,8 @@ _EVENT_TYPES = {"Event", "ExhibitionEvent", "VisualArtsEvent"}
 
 
 class Extractor(Protocol):
+    """Anything that turns one observation into zero or more artist cards."""
+
     def extract(self, observation: Observation) -> list[ArtistCard]: ...
 
 
@@ -67,26 +71,31 @@ def _location(person: dict[str, Any]) -> str:
 
 
 def _person_card(person: dict[str, Any], page_url: str, *, full_page: bool) -> ArtistCard | None:
-    about = " ".join(str(v) for v in _as_list(person.get("jobTitle")) + [person.get("description", "")])
+    about = " ".join(str(v) for v in [*_as_list(person.get("jobTitle")), person.get("description", "")])
     themes_text = " ".join(str(v) for v in _as_list(person.get("knowsAbout"))) + " " + about
-    card = ArtistCard.from_dict({
-        "name": person.get("name", ""),
-        "links": [u for u in [person.get("url"), *_as_list(person.get("sameAs"))] if isinstance(u, str)],
-        "medium": find_mediums(about),
-        "themes": find_themes(themes_text),
-        "area": _location(person) or (find_area(about) if full_page else ""),
-        "public_contacts": [str(e).removeprefix("mailto:") for e in _as_list(person.get("email"))],
-        "collaborations": _names(person.get("colleague")),
-        "follows": _names(person.get("follows")),
-    })
-    if card and full_page and page_url not in card.links:
-        card.links.insert(0, page_url)
+    card = ArtistCard.from_dict(
+        {
+            "name": person.get("name", ""),
+            "links": [u for u in [person.get("url"), *_as_list(person.get("sameAs"))] if isinstance(u, str)],
+            "medium": find_mediums(about),
+            "themes": find_themes(themes_text),
+            "area": _location(person) or (find_area(about) if full_page else ""),
+            "public_contacts": [str(e).removeprefix("mailto:") for e in _as_list(person.get("email"))],
+            "collaborations": _names(person.get("colleague")),
+            "follows": _names(person.get("follows")),
+        }
+    )
+    if card and full_page:
+        card.primary = True
+        if page_url not in card.links:
+            card.links.insert(0, page_url)
     return card
 
 
 def _following_block(text: str) -> list[str]:
     """Handles listed under a visible "Following" heading."""
-    handles, inside = [], False
+    handles: list[str] = []
+    inside = False
     for line in text.splitlines():
         if line.strip().lower() == "following":
             inside = True
@@ -101,6 +110,7 @@ class HeuristicExtractor:
     """Rule-based extractor for structured data and profile pages."""
 
     def extract(self, observation: Observation) -> list[ArtistCard]:
+        """Cards from JSON-LD people and events, or from an Open Graph profile page."""
         cards: list[ArtistCard] = []
         people = [i for i in observation.json_ld if "Person" in _types(i)]
         for person in people:
@@ -118,7 +128,7 @@ class HeuristicExtractor:
     @staticmethod
     def _from_event(event: dict[str, Any]) -> list[ArtistCard]:
         """Exhibitors become partial cards; co-authors of a featured work are collaborators."""
-        cards = {}
+        cards: dict[str, ArtistCard] = {}
         for person in _as_list(event.get("performer")) + _as_list(event.get("contributor")):
             if isinstance(person, dict):
                 card = _person_card(person, "", full_page=False)
@@ -143,23 +153,27 @@ class HeuristicExtractor:
         contacts = _EMAIL.findall(bio)
         contacts += [lk.href.removeprefix("mailto:") for lk in observation.links if lk.href.startswith("mailto:")]
         links = [observation.url] + [
-            lk.href for lk in observation.links
-            if re.search(r"\b(portfolio|website|site)\b", lk.text, re.IGNORECASE)
+            lk.href for lk in observation.links if re.search(r"\b(portfolio|website|site)\b", lk.text, re.IGNORECASE)
         ]
         collaborations = _COLLAB_HANDLE.findall(bio)
         for line in _COLLAB_LINE.findall(observation.text):
             collaborations += [part.strip() for part in line.split(",")]
-        return ArtistCard.from_dict({
-            "name": name,
-            "links": links,
-            "medium": find_mediums(plain),
-            "themes": find_themes(plain),
-            "area": find_area(plain),
-            "public_contacts": contacts,
-            "collaborations": collaborations,
-            "follows": _following_block(observation.text),
-            "handles": [f"@{handle.group(1)}"] if handle else [],
-        })
+        card = ArtistCard.from_dict(
+            {
+                "name": name,
+                "links": links,
+                "medium": find_mediums(plain),
+                "themes": find_themes(plain),
+                "area": find_area(plain),
+                "public_contacts": contacts,
+                "collaborations": collaborations,
+                "follows": _following_block(observation.text),
+                "handles": [f"@{handle.group(1)}"] if handle else [],
+            }
+        )
+        if card is not None:
+            card.primary = True  # an Open Graph profile page is about exactly this artist
+        return card
 
 
 _EXTRACT_PROMPT = """You extract facts about visual artists from ONE public web page.
@@ -180,14 +194,16 @@ class OllamaExtractor:
         self.client = client
 
     def extract(self, observation: Observation) -> list[ArtistCard]:
+        """Ask the model; an unreachable model or a malformed reply yields no cards."""
         try:
             payload = self.client.generate_json(_EXTRACT_PROMPT.format(page=observation.to_prompt()))
         except LLMError:
             return []
-        return list(self._normalize(payload.get("artists", []), observation.url))
+        items = payload.get("artists", [])
+        return list(self._normalize(items if isinstance(items, list) else [], observation.url))
 
     @staticmethod
-    def _normalize(items: Iterable[Any], page_url: str) -> Iterable[ArtistCard]:
+    def _normalize(items: Iterable[Any], page_url: str) -> Iterator[ArtistCard]:
         for raw in items:
             card = ArtistCard.from_dict(raw) if isinstance(raw, dict) else None
             if card is None:
@@ -198,3 +214,29 @@ class OllamaExtractor:
             if page_url not in card.links:
                 card.links.insert(0, page_url)
             yield card
+
+
+class HybridExtractor:
+    """Structured data first; the LLM reads only what structured data cannot answer.
+
+    * Pages with schema.org ``Person`` or exhibition JSON-LD are parsed by the
+      heuristic extractor alone: the markup is authoritative and no model call
+      is spent on it.
+    * On other pages the LLM reads the visible text. The heuristic card of an
+      Open Graph profile page is placed first, so its fields win when
+      :class:`~agent.cards.CardBook` merges the two, and a profile the model
+      overlooks is not lost.
+    """
+
+    def __init__(self, client: OllamaClient, heuristic: HeuristicExtractor | None = None) -> None:
+        self.llm = OllamaExtractor(client)
+        self.heuristic = heuristic or HeuristicExtractor()
+        self.llm_calls = 0
+
+    def extract(self, observation: Observation) -> list[ArtistCard]:
+        """Heuristic cards, plus LLM cards when the page has no structured artist data."""
+        cards = self.heuristic.extract(observation)
+        if any(_types(item) & (_EVENT_TYPES | {"Person"}) for item in observation.json_ld):
+            return cards
+        self.llm_calls += 1
+        return cards + self.llm.extract(observation)

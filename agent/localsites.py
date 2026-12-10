@@ -16,28 +16,34 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
+from typing import Any, BinaryIO
 
 SITES_DIR = Path(__file__).resolve().parent.parent / "tests" / "sites"
 
 
 @dataclass
 class LocalSites:
+    """Base URLs of the running fixture servers and the write attempts they received."""
+
     web: str
     ig: str
     writes: list[str] = field(default_factory=list)
 
     @property
     def ig_netloc(self) -> str:
+        """``host:port`` of the fake Instagram server (for ``instagram_hosts``)."""
         return self.ig.split("://", 1)[1]
 
 
 class _Handler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, substitutions: dict[str, str], writes: list[str], **kwargs) -> None:
+    """Static file handler that fills ``{{WEB}}``/``{{IG}}`` and records every write attempt."""
+
+    def __init__(self, *args: Any, substitutions: dict[str, str], writes: list[str], **kwargs: Any) -> None:
         self.substitutions = substitutions
         self.writes = writes
         super().__init__(*args, **kwargs)
 
-    def send_head(self):  # type: ignore[override]
+    def send_head(self) -> BinaryIO | None:
         path = Path(self.translate_path(self.path))
         if path.is_dir():
             path = path / "index.html"

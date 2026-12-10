@@ -23,9 +23,11 @@ class ScoutConfig:
     def __post_init__(self) -> None:
         low, high = self.delay_range
         if low < 0 or high < low:
-            raise ValueError("delay_range must satisfy 0 <= min <= max")
+            raise ValueError(f"delay_range must satisfy 0 <= min <= max, got {self.delay_range}")
         if self.max_steps < 1:
-            raise ValueError("max_steps must be at least 1")
+            raise ValueError(f"max_steps must be at least 1, got {self.max_steps}")
+        if self.session_page_limit < 1 or self.domain_page_limit < 1:
+            raise ValueError("page limits must be at least 1")
 
     def is_instagram(self, netloc: str) -> bool:
         """Return True when ``netloc`` belongs to a configured Instagram host."""

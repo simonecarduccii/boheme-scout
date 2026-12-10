@@ -29,8 +29,9 @@ def fetch_robots(url: str, user_agent: str = "boheme-scout", timeout: float = 10
     """Download robots.txt. Returns "" when absent (404) and None when unreachable."""
     request = urllib.request.Request(url, headers={"User-Agent": user_agent})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (http/https only)
-            return response.read().decode("utf-8", errors="replace")
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body: bytes = response.read()
+            return body.decode("utf-8", errors="replace")
     except urllib.error.HTTPError as error:
         return "" if error.code in {404, 410} else None
     except (urllib.error.URLError, TimeoutError, OSError):
@@ -67,6 +68,7 @@ class CrawlGuard:
 
     @property
     def pages_loaded(self) -> int:
+        """Pages admitted so far in this session, across all domains."""
         return sum(self.pages_per_domain.values())
 
     def check(self, url: str) -> Decision:
@@ -112,5 +114,5 @@ class CrawlGuard:
                 parser.parse(body.splitlines())
                 parser.modified()
                 self._robots[host] = parser
-        parser = self._robots[host]
-        return parser is not None and parser.can_fetch(self.config.user_agent, url)
+        cached = self._robots[host]
+        return cached is not None and cached.can_fetch(self.config.user_agent, url)

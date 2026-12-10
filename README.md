@@ -1,5 +1,10 @@
 # boheme-scout
 
+[![CI](https://github.com/simonecarduccii/boheme-scout/actions/workflows/ci.yml/badge.svg)](https://github.com/simonecarduccii/boheme-scout/actions/workflows/ci.yml)
+![coverage](https://img.shields.io/badge/coverage-97%25-brightgreen)
+![python](https://img.shields.io/badge/python-3.10%2B-blue)
+![license](https://img.shields.io/badge/license-MIT-lightgrey)
+
 A **read-only browser agent** that scouts emerging artists for an art magazine's open calls.
 You give it a goal in plain language and a public starting page. It browses public portfolios,
 exhibition pages and (only if you opt in) logged-out Instagram profiles. It returns ranked
@@ -47,7 +52,7 @@ flowchart LR
 |---|---|
 | `agent/observe.py` | Snapshot a page into an `Observation`: visible text, numbered links, JSON-LD, meta tags |
 | `agent/query.py` | Parse the goal into explicit criteria (medium, area, themes, how many) and score cards |
-| `agent/extract.py` | `HeuristicExtractor` (schema.org `Person` / `ExhibitionEvent`, Open Graph profiles) and `OllamaExtractor` |
+| `agent/extract.py` | `HeuristicExtractor` (schema.org `Person` / `ExhibitionEvent`, Open Graph profiles), `OllamaExtractor`, and `HybridExtractor` (JSON-LD parsed directly, the LLM for the rest; default in LLM mode) |
 | `agent/cards.py` | `ArtistCard`, plus `CardBook`, which merges the same artist across pages and resolves `@handles` to names |
 | `agent/policy.py` | `OllamaPolicy`, the offline `HeuristicPolicy` (best-first crawl) and `ScriptedPolicy` (the fake LLM in tests) |
 | `agent/actions.py` | Action allowlist, interaction-link blocking, execution, network-level read-only guard |
@@ -98,16 +103,27 @@ Each run writes to `runs/<timestamp>-<goal>/`:
 
 The `runs/` folder is git-ignored.
 
+## Run it in one command
+
+```sh
+make install && make check && make bench
+```
+
+`make install` installs the package with its dev tools and Chromium. `make check` runs ruff, mypy and
+pytest with coverage. `make bench` runs `python -m bench`, which writes `bench/results.json` and
+`docs/benchmark.png` (details below).
+
 ## Running it
 
 ```sh
 python -m venv .venv && source .venv/bin/activate
-pip install -e '.[test]'
+pip install -e '.[dev]'
 playwright install chromium
 ollama pull qwen2.5-coder:7b          # or: qwen3:8b, then pass --model qwen3:8b
 
 python -m agent "two painters based in Milan" --url https://example.org/artists/
 python -m agent "..." --url ... --offline              # no LLM: heuristic policy + extractor
+python -m agent "..." --url ... --extractor llm        # send every page to the LLM (default: hybrid)
 python -m agent "..." --url ... --delay 3 8 --domain-limit 5 --max-steps 20
 ```
 
@@ -119,13 +135,20 @@ python -m agent "one illustrator in Bologna" --url http://127.0.0.1:<ig-port>/ad
     --allow-instagram --instagram-host 127.0.0.1:<ig-port> --delay 0 0
 ```
 
-The exit code is `0` when the goal was reached and `1` otherwise.
+The exit code is `0` when the goal was reached and `1` otherwise. It is `2` on a setup error: invalid
+limits, or (in LLM mode) an Ollama server that does not answer or lacks the model. The message names the
+cause and suggests `--offline`.
 
 ## Tests
 
 ```sh
-pytest -q        # 68 tests, ~2 s, no network and no Ollama
+make check                    # ruff check + ruff format --check + mypy + pytest (coverage gate 85%)
+pytest -m "not ollama"        # what CI runs: 90 tests, ~3 s, no network and no Ollama
+pytest -m ollama              # live smoke test against a local Ollama (skipped if it is not running)
 ```
+
+CI (`.github/workflows/ci.yml`) runs ruff, mypy and pytest with coverage on Python 3.10 and 3.12 for
+every push and pull request, then an offline benchmark smoke run. Ollama is never used in CI.
 
 The tests use **fictional local sites** in `tests/sites/`, served on two localhost ports that stand in
 for two domains:
@@ -153,10 +176,16 @@ Coverage:
 
 ## Evaluation
 
-`python eval/run_eval.py [--llm] [--model qwen2.5-coder:7b]` runs 5 scouting goals
-(`eval/tasks.json`) on the fixture sites and compares the returned cards with the expected artists.
-The tasks start either from the artist-run space or from a fake Instagram profile. Delays are set to 0,
-so the timings measure the agent and not the politeness waits.
+```sh
+python -m bench            # or: make bench
+```
+
+One command runs the 5 scouting goals of `eval/tasks.json` on the fixture sites, scores the returned
+cards against the expected artists, and writes `bench/results.json` plus `docs/benchmark.png`. It runs
+the offline heuristic stack, then `qwen3:8b` through Ollama (thinking off, temperature 0, fixed seed).
+If Ollama does not answer or lacks the model, it skips the LLM row, prints why, and records the reason
+under `skipped` in the JSON. `--offline-only` skips it on purpose. Delays are 0, so the timings measure
+the agent and not the politeness waits. The goals and expected artists were not changed.
 
 | Goal | Start | Expected |
 |---|---|---|
@@ -166,53 +195,57 @@ so the timings measure the agent and not the politeness waits.
 | one illustrator in Bologna | Instagram profile | Paolo Ferri |
 | two photographers in Turin working on public space | Instagram profile | Ada Rossi, Luca Bianchi |
 
-Results on 2026-12-10 (local Mac, headless Chromium, `max_steps=15`):
+### Before / after (2026-12-10, local Mac, headless Chromium, `max_steps=15`)
 
-| Mode | Card precision | Card recall | Goals reached | Mean steps | Mean time / goal | Writes reaching server |
-|---|---|---|---|---|---|---|
-| Offline baseline (`HeuristicPolicy` + `HeuristicExtractor`) | **0.89** | **0.89** | **5 / 5** | 6.2 | 0.09 s | 0 |
-| Local LLM `qwen2.5-coder:7b`, LLM-only policy | 0.75 | 0.33 | 1 / 5 | 8.2 | 93 s | 0 |
-| Local LLM `qwen2.5-coder:7b`, LLM policy + frontier fallback (current) | **0.86** | **0.67** | **3 / 5** | 10.0 | 123 s | 0 |
-| Local LLM `qwen3:8b` (thinking off), LLM policy + frontier fallback | 0.83 | 0.56 | 3 / 5 | 9.2 | 163 s | 0 |
+![before/after benchmark](docs/benchmark.png)
 
-Per task (offline baseline):
+| Mode | | Precision | Recall | Goals reached (judge) | Mean steps | Mean time / task | Writes reaching server |
+|---|---|---|---|---|---|---|---|
+| Offline (`HeuristicPolicy` + `HeuristicExtractor`) | before | 0.89 | 0.89 | 5 / 5 | 6.2 | 0.09 s | 0 |
+| | **after** | **1.00** | **1.00** | **5 / 5** | 6.8 | 0.10 s | 0 |
+| `qwen3:8b`, think off | before (LLM-only extractor) | 0.83 | 0.56 | 3 / 5 | 9.6 | 372 s ¹ | 0 ² |
+| | **after** (hybrid extractor, stall guard) | **1.00** | **0.89** | **4 / 5** | 9.6 | **126 s** | 0 |
 
-| Goal | Reached | Steps | P | R | Found |
-|---|---|---|---|---|---|
-| three emerging photographers in Turin… | yes | 4 | 0.67 | 0.67 | Ada Rossi, Marta Greco, *Noemi Sala* |
-| one painter based in Milan | yes | 9 | 1.00 | 1.00 | Giulia Conti |
-| two artists in Milan working on identity | yes | 11 | 1.00 | 1.00 | Elena Marino, Giulia Conti |
-| one illustrator in Bologna | yes | 5 | 1.00 | 1.00 | Paolo Ferri |
-| two photographers in Turin working on public space | yes | 2 | 1.00 | 1.00 | Ada Rossi, Luca Bianchi |
+¹ The local Ollama server was shared with other jobs during the baseline run (one task took 19 min).
+The baseline in the previous README, measured on an idle machine, was 163 s per task. ² Measured on 2 of
+the 5 baseline tasks. The other 3 ran in an earlier session that did not record server writes.
+Raw numbers: `bench/results_before.json` and `bench/results.json`.
 
-Where the errors come from:
+The offline numbers are deterministic and reproduce exactly. LLM numbers come from one run at temperature 0
+with a fixed seed. They depend on the model, the Ollama version and the hardware.
 
-- **Noemi Sala**, a textile artist who uses factory photo archives, is a false positive in task 1. Her page
-  says "photography archives of Turin factories… Bologna-based". The offline extractor reads "photography"
-  as a medium and Turin as her city, because it only understands "based in X" and not "X-based".
-- Luca Bianchi is then missed because the agent stops once it has three matches.
+### What changed and why
 
-  This is the cost of a judge that stops at the first N matches: the agent saves pages but loses recall.
-- **The 7B LLM loses on navigation, not on extraction.** In 3 of 5 tasks it answered `done`
-  ("all useful links have been visited") after 4–6 pages, with obvious unvisited artist links still on
-  screen. In the first version of the prompt it had no memory of visited pages, and it spent all
-  15 steps alternating between "Open call" and the same portfolio. Listing visited URLs and flagging
-  visited links in the prompt (`OllamaPolicy`) fixed the oscillation but not the early stop.
-- **Fix: a frontier fallback.** `OllamaPolicy` now keeps the same safe-link frontier as the heuristic
-  policy. When the model says `done` or reopens a visited page while unvisited links remain, the
-  best-ranked frontier link is opened instead, and the trace records it as `fallback`. The model's own
-  choices are kept otherwise. This raised recall from 0.33 to 0.67 and goals reached from 1 to 3
-  (1–5 overrides per task).
-- **Remaining LLM misses are extraction misses.** In task 1 the agent opened all eight artists, but the
-  7B extractor did not return Marta Greco and Luca Bianchi as Turin photographers. In task 3 it missed
-  Elena Marino. A stronger model (for example `qwen3:8b`) or a hybrid extractor that prefers JSON-LD when
-  present are the next steps.
-- **The guard worked against a real model.** In one task the LLM tried to click "Sign up to the
-  newsletter". The guard blocked the attempt, recorded it in the trace, and the run continued.
-  Every run aborted the fake Instagram auto-like POST, and the servers recorded 0 writes.
+- **"Bologna-based" now counts as a base.** The offline false positive was Noemi Sala, a textile artist
+  whose page says "photography archives of Turin factories… Bologna-based since 2019". `find_area` only
+  understood "based in X", so it took Turin, the first city on the page. It now also reads the compound
+  "X-based". That removes the false positive, and the agent keeps going until it finds Luca Bianchi, the
+  third real Turin photographer. Offline precision and recall both go from 0.89 to 1.00.
+- **The artist's own page beats a listing.** In LLM mode Noemi Sala was first read from the artists
+  index ("Turin/Bologna"), and on merge the first city seen always won. Cards built from the artist's own
+  page (a single JSON-LD `Person`, or an Open Graph profile) are now marked `primary`, and their area
+  replaces one that came from a listing or an exhibition page.
+- **A hybrid extractor in LLM mode.** `HybridExtractor` parses schema.org JSON-LD directly and asks the
+  LLM only about pages without it. It also keeps the heuristic card of a profile page, so an artist the
+  model overlooks is not lost. This fixed the baseline's extraction misses (Luca Bianchi, Marta Greco).
+  It also saves a model call on every structured page: a task now takes 126 s, against the 163 s measured
+  for the old code on an idle machine.
+- **Scroll loops break into the frontier.** In two baseline tasks the model scrolled the same short page
+  for its last 8–10 steps. `OllamaPolicy` already redirected `done` and revisits to the best unvisited
+  link. It now does the same for a second consecutive `scroll`/`read` on the same URL. The trace marks
+  every override as `fallback`.
 
-The offline baseline is deterministic, so its numbers reproduce exactly. LLM numbers come from a single run
-(temperature 0) and depend on the model and the hardware.
+### Remaining errors
+
+- **`qwen3:8b`, "two artists in Milan working on identity": recall 0.5.** The model spent its 15 steps
+  on exhibition pages and Instagram profiles and never opened Elena Marino's page. That is a navigation
+  miss, not an extraction miss. A tighter step budget for off-site profiles, or ranking the model's
+  candidate links with the frontier score, would be the next things to try.
+- **The guard worked against a real model.** In one run the LLM tried to click "Sign up to the
+  newsletter". The guard blocked the attempt, recorded it in the trace, and the run continued. Every run
+  aborted the fake Instagram auto-like POST, and the servers recorded 0 writes.
+
+`python eval/run_eval.py` still works and runs the same benchmark with `--offline-only`.
 
 ## Ethics and limits
 
@@ -238,6 +271,7 @@ Known technical limits:
 
 - Extraction quality depends on page structure (JSON-LD helps a lot) and, in LLM mode, on the model.
 - The vocabulary for mediums, cities and themes is small and lives in `agent/query.py`.
+- Area parsing understands "based in X", "lives and works in X", "from X" and "X-based"; anything else falls back to the first city mentioned.
 - The policy sees text and links, not images. JavaScript-heavy pages may need `scroll`/`read` steps.
 - The five tasks run on fictional fixture sites. They measure the pipeline, not performance on the open web.
 
@@ -247,7 +281,10 @@ Known technical limits:
 agent/            observe · query · extract · cards · policy · actions · pacing · judge · loop · graph
 agent/export/     formats.py (JSON/CSV/graph/run folder) · notion.py (Notion rows, offline)
 agent/cli.py      python -m agent / boheme-scout
-eval/             run_eval.py · tasks.json
+eval/             tasks.json (goals + expected artists) · run_eval.py (compat wrapper)
+bench/            python -m bench: runner.py · chart.py · results.json · results_before.json
+docs/             benchmark.png
+.github/          CI: ruff, mypy, pytest + coverage, offline benchmark smoke run
 tests/sites/      fictional fixture sites (web/ and instagram/)
 ```
 

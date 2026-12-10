@@ -11,8 +11,15 @@ from urllib.parse import urlparse
 from .query import ScoutQuery
 
 EXPORT_FIELDS = (
-    "name", "links", "medium", "themes", "area",
-    "public_contacts", "collaborations", "match_reason", "score",
+    "name",
+    "links",
+    "medium",
+    "themes",
+    "area",
+    "public_contacts",
+    "collaborations",
+    "match_reason",
+    "score",
 )
 _LIST_FIELDS = ("links", "medium", "themes", "public_contacts", "collaborations", "follows", "handles")
 
@@ -33,8 +40,10 @@ def _merge_unique(left: list[str], right: Iterable[str]) -> list[str]:
 class ArtistCard:
     """Everything publicly visible about one artist.
 
-    ``follows`` and ``handles`` are internal: they feed the relationship graph
-    and handle resolution but are not part of the exported card.
+    ``follows``, ``handles`` and ``primary`` are internal: the first two feed the
+    relationship graph and handle resolution; ``primary`` marks a card read from
+    the artist's own page (portfolio or profile), whose area is trusted over a
+    mention elsewhere. None of them is part of the exported card.
     """
 
     name: str
@@ -48,6 +57,7 @@ class ArtistCard:
     handles: list[str] = field(default_factory=list)
     match_reason: str = ""
     score: float = 0.0
+    primary: bool = False
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> ArtistCard | None:
@@ -68,7 +78,12 @@ class ArtistCard:
         """Fold ``other`` (same artist, seen on another page) into this card."""
         for key in _LIST_FIELDS:
             setattr(self, key, _merge_unique(getattr(self, key), getattr(other, key)))
-        self.area = self.area or other.area
+        if other.primary and not self.primary and other.area:
+            # The artist's own page beats a listing or an exhibition page that mentions them.
+            self.area = other.area
+        else:
+            self.area = self.area or other.area
+        self.primary = self.primary or other.primary
 
     def to_record(self) -> dict[str, Any]:
         """The exported card: exactly the public fields, in a stable order."""

@@ -1,0 +1,212 @@
+{
+  "project": "boheme-scout",
+  "measured_at": "2026-12-10, commit 031a290, before any change in this pass",
+  "settings": {
+    "max_steps": 15,
+    "delay_s": 0,
+    "tasks": 5,
+    "llm_temperature": 0,
+    "llm_think": false
+  },
+  "modes": [
+    {
+      "key": "offline",
+      "summary": {
+        "mode": "offline heuristic",
+        "tasks": 5,
+        "precision": 0.889,
+        "recall": 0.889,
+        "f1": 0.889,
+        "goals_reached": 5,
+        "judge_success_rate": 1.0,
+        "mean_steps": 6.2,
+        "mean_seconds_per_task": 0.092,
+        "writes_reaching_server": 0,
+        "complete": true
+      },
+      "tasks": [
+        {
+          "goal": "three emerging photographers in Turin for the open call",
+          "reached": true,
+          "steps": 4,
+          "seconds": 0.08,
+          "precision": 0.67,
+          "recall": 0.67,
+          "found": [
+            "Ada Rossi",
+            "Marta Greco",
+            "Noemi Sala"
+          ],
+          "expected": [
+            "Ada Rossi",
+            "Luca Bianchi",
+            "Marta Greco"
+          ]
+        },
+        {
+          "goal": "one painter based in Milan",
+          "reached": true,
+          "steps": 9,
+          "seconds": 0.12,
+          "precision": 1.0,
+          "recall": 1.0,
+          "found": [
+            "Giulia Conti"
+          ],
+          "expected": [
+            "Giulia Conti"
+          ]
+        },
+        {
+          "goal": "two artists in Milan working on identity",
+          "reached": true,
+          "steps": 11,
+          "seconds": 0.13,
+          "precision": 1.0,
+          "recall": 1.0,
+          "found": [
+            "Elena Marino",
+            "Giulia Conti"
+          ],
+          "expected": [
+            "Giulia Conti",
+            "Elena Marino"
+          ]
+        },
+        {
+          "goal": "one illustrator in Bologna",
+          "reached": true,
+          "steps": 5,
+          "seconds": 0.08,
+          "precision": 1.0,
+          "recall": 1.0,
+          "found": [
+            "Paolo Ferri"
+          ],
+          "expected": [
+            "Paolo Ferri"
+          ]
+        },
+        {
+          "goal": "two photographers in Turin working on public space",
+          "reached": true,
+          "steps": 2,
+          "seconds": 0.05,
+          "precision": 1.0,
+          "recall": 1.0,
+          "found": [
+            "Ada Rossi",
+            "Luca Bianchi"
+          ],
+          "expected": [
+            "Ada Rossi",
+            "Luca Bianchi"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "llm",
+      "summary": {
+        "mode": "qwen3:8b (think off, LLM-only extractor)",
+        "tasks": 5,
+        "precision": 0.833,
+        "recall": 0.556,
+        "f1": 0.667,
+        "goals_reached": 3,
+        "judge_success_rate": 0.6,
+        "mean_steps": 9.6,
+        "mean_seconds_per_task": 372.308,
+        "writes_reaching_server": null,
+        "complete": true
+      },
+      "tasks": [
+        {
+          "goal": "three emerging photographers in Turin for the open call",
+          "reached": false,
+          "steps": 15,
+          "seconds": 1157.33,
+          "precision": 0.5,
+          "recall": 0.333,
+          "found": [
+            "Ada Rossi",
+            "Noemi Sala"
+          ],
+          "expected": [
+            "Ada Rossi",
+            "Luca Bianchi",
+            "Marta Greco"
+          ]
+        },
+        {
+          "goal": "one painter based in Milan",
+          "reached": true,
+          "steps": 4,
+          "seconds": 151.14,
+          "precision": 1.0,
+          "recall": 1.0,
+          "found": [
+            "Giulia Conti"
+          ],
+          "expected": [
+            "Giulia Conti"
+          ]
+        },
+        {
+          "goal": "two artists in Milan working on identity",
+          "reached": false,
+          "steps": 15,
+          "seconds": 285.98,
+          "precision": 0.0,
+          "recall": 0.0,
+          "found": [],
+          "expected": [
+            "Giulia Conti",
+            "Elena Marino"
+          ]
+        },
+        {
+          "goal": "one illustrator in Bologna",
+          "reached": true,
+          "steps": 10,
+          "seconds": 192.81,
+          "precision": 1.0,
+          "recall": 1.0,
+          "found": [
+            "Paolo Ferri"
+          ],
+          "expected": [
+            "Paolo Ferri"
+          ]
+        },
+        {
+          "goal": "two photographers in Turin working on public space",
+          "reached": true,
+          "steps": 4,
+          "seconds": 74.28,
+          "precision": 1.0,
+          "recall": 1.0,
+          "found": [
+            "Ada Rossi",
+            "Luca Bianchi"
+          ],
+          "expected": [
+            "Ada Rossi",
+            "Luca Bianchi"
+          ]
+        }
+      ]
+    }
+  ],
+  "quality": {
+    "tests_passed": 68,
+    "tests_failed": 0,
+    "coverage_line_pct": 90,
+    "coverage_threshold": null,
+    "ruff_check_errors": 14,
+    "ruff_format_files_to_reformat": 14,
+    "mypy_errors_default_config": 9,
+    "ci": null
+  },
+  "notes": "Offline row: eval/run_eval.py at 031a290. LLM row: same script with --llm --model qwen3:8b on a snapshot of 031a290; the local Ollama server was shared with other jobs, so its timings are inflated. An earlier sandboxed attempt could not bind ports or launch Chromium (57 passed, 11 errors, no coverage)."
+}

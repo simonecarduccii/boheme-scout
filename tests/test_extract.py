@@ -14,12 +14,14 @@ def ig_profile() -> Observation:
     return Observation(
         url="https://ig.example/ada.rossi.photo/",
         title="Ada Rossi (@ada.rossi.photo) • Instagram photos and videos",
-        meta={"og:type": "profile",
-              "og:title": "Ada Rossi (@ada.rossi.photo) • Instagram photos and videos",
-              "og:description": "1,240 Followers - See Instagram photos and videos from Ada Rossi"},
+        meta={
+            "og:type": "profile",
+            "og:title": "Ada Rossi (@ada.rossi.photo) • Instagram photos and videos",
+            "og:description": "1,240 Followers - See Instagram photos and videos from Ada Rossi",
+        },
         text="Ada Rossi\n@ada.rossi.photo\nPhotographer · Turin\nurban memory & public space\n"
-             "✉ ada.rossi@example.org\nFollowing\n@luca.bianchi.archive\n@giulia.conti.studio\nPosts\n"
-             "Night Walks, a series made with @luca.bianchi.archive.",
+        "✉ ada.rossi@example.org\nFollowing\n@luca.bianchi.archive\n@giulia.conti.studio\nPosts\n"
+        "Night Walks, a series made with @luca.bianchi.archive.",
         links=[Link(0, "Portfolio", "https://web.example/artists/ada-rossi.html")],
     )
 
@@ -38,19 +40,29 @@ def test_instagram_profile_card():
 
 
 def test_json_ld_person_and_exhibition():
-    person = {"@type": "Person", "name": "Giulia Conti", "jobTitle": "Painter",
-              "knowsAbout": ["identity"], "homeLocation": {"name": "Milano"},
-              "email": "mailto:giulia@example.org", "colleague": [{"name": "Sara Fontana"}]}
+    person = {
+        "@type": "Person",
+        "name": "Giulia Conti",
+        "jobTitle": "Painter",
+        "knowsAbout": ["identity"],
+        "homeLocation": {"name": "Milano"},
+        "email": "mailto:giulia@example.org",
+        "colleague": [{"name": "Sara Fontana"}],
+    }
     [card] = HeuristicExtractor().extract(Observation(url="https://w.example/g", json_ld=[person]))
     assert (card.medium, card.area, card.themes) == (["painting"], "Milan", ["identity"])
     assert card.public_contacts == ["giulia@example.org"] and card.collaborations == ["Sara Fontana"]
 
-    event = {"@type": "ExhibitionEvent", "name": "Materia",
-             "performer": [{"@type": "Person", "name": "Giulia Conti", "jobTitle": "Painter"},
-                           {"@type": "Person", "name": "Sara Fontana", "jobTitle": "Sculptor"},
-                           {"@type": "Person", "name": "Ugo Neri", "jobTitle": "Painter"}],
-             "workFeatured": [{"@type": "CreativeWork",
-                               "creator": [{"name": "Giulia Conti"}, {"name": "Sara Fontana"}]}]}
+    event = {
+        "@type": "ExhibitionEvent",
+        "name": "Materia",
+        "performer": [
+            {"@type": "Person", "name": "Giulia Conti", "jobTitle": "Painter"},
+            {"@type": "Person", "name": "Sara Fontana", "jobTitle": "Sculptor"},
+            {"@type": "Person", "name": "Ugo Neri", "jobTitle": "Painter"},
+        ],
+        "workFeatured": [{"@type": "CreativeWork", "creator": [{"name": "Giulia Conti"}, {"name": "Sara Fontana"}]}],
+    }
     cards = {c.name: c for c in HeuristicExtractor().extract(Observation(url="https://w.example/e", json_ld=[event]))}
     assert set(cards) == {"Giulia Conti", "Sara Fontana", "Ugo Neri"}
     assert cards["Giulia Conti"].collaborations == ["Sara Fontana"]
@@ -59,16 +71,25 @@ def test_json_ld_person_and_exhibition():
 
 
 def test_non_artist_pages_yield_nothing():
-    page = Observation(url="https://w.example/", title="Spazio Porta", text="Photography in Turin",
-                       meta={"og:type": "website"})
+    page = Observation(
+        url="https://w.example/", title="Spazio Porta", text="Photography in Turin", meta={"og:type": "website"}
+    )
     assert HeuristicExtractor().extract(page) == []
 
 
 def test_cardbook_merges_and_resolves_handles():
     book = CardBook()
     book.add(HeuristicExtractor().extract(ig_profile()))
-    book.add([ArtistCard(name="Luca  Bianchi", medium=["photography"], area="Turin",
-                         links=["https://ig.example/luca.bianchi.archive/"])])
+    book.add(
+        [
+            ArtistCard(
+                name="Luca  Bianchi",
+                medium=["photography"],
+                area="Turin",
+                links=["https://ig.example/luca.bianchi.archive/"],
+            )
+        ]
+    )
     book.add([ArtistCard(name="ada rossi", themes=["archives"], links=["https://web.example/ada"])])
     ada = next(c for c in book.all() if c.name == "Ada Rossi")
     assert len(book) == 2
@@ -94,7 +115,10 @@ def test_query_parsing_and_scoring():
 
 def test_area_prefers_based_in_over_first_mention():
     assert find_area("Recent shows in Turin. Photographer based in Milan.") == "Milan"
-    assert find_area("Works with archives of Turin factories. Bologna-based.") == "Turin"  # known limit
+    assert find_area("Works with archives of Turin factories. Bologna-based since 2019.") == "Bologna"
+    assert find_area("A Milan-based painter, born in Rome.") == "Milan"
+    assert find_area("Shows in Rome and Naples.") == "Rome"  # no explicit base: first city mentioned
+    assert find_area("No city here.") == ""
 
 
 def test_judge_explicit_criteria_and_llm_veto():
@@ -106,3 +130,20 @@ def test_judge_explicit_criteria_and_llm_veto():
     veto = OllamaClient(transport=lambda url, body: {"response": '{"satisfied": false, "reason": "not emerging"}'})
     verdict = Judge(veto).evaluate(query, [card])
     assert not verdict.satisfied and verdict.reason == "not emerging"
+
+
+def test_own_page_area_beats_a_listing_mention():
+    listing = ArtistCard(name="Noemi Sala", medium=["textile"], area="Turin")  # "Turin/Bologna" in a directory
+    profile = Observation(
+        url="https://w.example/noemi",
+        title="Noemi Sala - textile",
+        meta={"og:type": "profile"},
+        text="Textile artist working with Turin factory archives.\nBologna-based since 2019.",
+    )
+    book = CardBook()
+    book.add([listing])
+    book.add(HeuristicExtractor().extract(profile))
+    book.add([ArtistCard(name="Noemi Sala", area="Rome")])  # a later non-primary mention does not override
+    [card] = book.all()
+    assert card.area == "Bologna" and card.primary
+    assert "primary" not in card.to_record()

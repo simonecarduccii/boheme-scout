@@ -30,7 +30,9 @@ def read_only_session(config: ScoutConfig, headless: bool = True) -> Iterator[tu
         browser = playwright.chromium.launch(headless=headless)
         try:
             context, page, blocked = new_read_only_page(browser, config)
-            yield page, blocked
-            context.close()
+            try:
+                yield page, blocked
+            finally:
+                context.close()
         finally:
             browser.close()
