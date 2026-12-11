@@ -3,12 +3,14 @@
 The editorial profile is a JSON file (see ``profiles/example.json``). The real
 Bohème profile stays out of the repo (``profiles/*.local.json`` is git-ignored).
 
-Score = weighted mean of four components in [0, 1]:
+Score = weighted mean of components in [0, 1]:
 
 * ``media``      occupations (strong) or description (weaker) mention a medium of interest;
 * ``place``      citizenship / nationality / birthplace / description mention a place of interest;
 * ``generation`` birth year inside the profile's range, fading linearly outside it;
-* ``network``    a gallery, exhibition, movement or group whose name matches the profile's keywords.
+* ``network``    a gallery, exhibition, movement or group whose name matches the profile's keywords;
+* ``theme``      the description, roles or relations mention a theme keyword, or (with embeddings)
+                 the artist's text is semantically close to the brief (see ``embeddings.py``).
 
 Each component that contributes produces one human-readable reason.
 """
@@ -24,7 +26,7 @@ from typing import Any
 
 from .merge import ArtistProfile
 
-COMPONENTS = ("media", "place", "generation", "network")
+COMPONENTS = ("media", "place", "generation", "network", "theme")
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,7 @@ class EditorialProfile:
     born_to: int | None = None
     soft_years: int = 10
     network_keywords: tuple[str, ...] = ()
+    theme_keywords: tuple[str, ...] = ()
     exclude_deceased: bool = True
     min_score: float = 0.0
     reference_artists: tuple[str, ...] = ()  # editors' past picks (record keys), used only for evaluation
@@ -78,6 +81,7 @@ class EditorialProfile:
             born_to=generation.get("born_to"),
             soft_years=int(generation.get("soft_years", 10)),
             network_keywords=tuple(str(k).lower() for k in data.get("network", {}).get("keywords", [])),
+            theme_keywords=tuple(str(k).lower() for k in data.get("theme", {}).get("keywords", [])),
             exclude_deceased=bool(data.get("exclude_deceased", True)),
             min_score=float(data.get("min_score", 0.0)),
             reference_artists=tuple(data.get("reference_artists", [])),
@@ -153,7 +157,25 @@ def _network(profile: EditorialProfile, artist: ArtistProfile) -> tuple[float, l
     return 0.0, []
 
 
-def score_affinity(profile: EditorialProfile, artist: ArtistProfile, *, use_network: bool = True) -> AffinityResult:
+def _theme(profile: EditorialProfile, artist: ArtistProfile, similarity: float | None) -> tuple[float, list[str]]:
+    texts = [artist.description, *artist.occupations, *(r.target_label for r in artist.relations)]
+    for keyword in profile.theme_keywords:
+        hit = next((t for t in texts if t and keyword in t.lower()), None)
+        if hit:
+            return 1.0, [f"theme '{keyword}' in: {hit[:80]}"]
+    if similarity is not None and similarity > 0:
+        return similarity, [f"text close to the brief (semantic similarity {similarity:.2f})"]
+    return 0.0, []
+
+
+def score_affinity(
+    profile: EditorialProfile,
+    artist: ArtistProfile,
+    *,
+    use_network: bool = True,
+    theme_similarity: float | None = None,
+) -> AffinityResult:
+    """``theme_similarity`` in [0, 1] comes from embeddings (optional); keyword hits on the theme win."""
     if profile.exclude_deceased and artist.death_year is not None:
         return AffinityResult(0.0, dict.fromkeys(COMPONENTS, 0.0), (f"excluded: died {artist.death_year}",))
     parts = {
@@ -161,6 +183,7 @@ def score_affinity(profile: EditorialProfile, artist: ArtistProfile, *, use_netw
         "place": _place(profile, artist),
         "generation": _generation(profile, artist),
         "network": _network(profile, artist) if use_network else (0.0, []),
+        "theme": _theme(profile, artist, theme_similarity),
     }
     weights = {k: v for k, v in profile.weights.items() if use_network or k != "network"}
     total = sum(weights.values()) or 1.0

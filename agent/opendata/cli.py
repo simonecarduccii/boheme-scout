@@ -6,6 +6,7 @@ match          link Wikidata and ULAN records, write merged (enriched) profiles
 graph          build the artist / gallery / exhibition / movement graph and export it
 eval-affinity  affinity ranking vs popularity and random baselines
 queue          write the review queue JSON (never sent anywhere)
+opencall       daily: an open-call brief (file or text) -> ranked review queue, JSON + Markdown
 all            match, graph and queue in one go (expects fetched data)
 """
 
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .affinity import EditorialProfile
+from .brief import read_brief
 from .eval_affinity import evaluate_cross_source, evaluate_references
 from .eval_match import evaluate
 from .fetch import fetch_all
@@ -26,6 +28,7 @@ from .http import PoliteClient
 from .matching import LogisticModel, Match, ScoredMatcher
 from .merge import ArtistProfile, merge_records
 from .network import build_network, export_network, summary
+from .opencall import run_opencall
 from .paths import DataPaths
 from .records import load_jsonl
 from .review import build_queue, write_queue
@@ -142,6 +145,22 @@ def cmd_queue(args: argparse.Namespace, paths: DataPaths) -> int:
     return 0
 
 
+def cmd_opencall(args: argparse.Namespace, paths: DataPaths) -> int:
+    text = read_brief(args.brief)
+    json_path, md_path, queue = run_opencall(
+        text, load_profiles(paths), args.out_dir or paths.out / "opencall", limit=args.limit
+    )
+    brief = queue["brief"]
+    print(
+        f"brief: disciplines={brief['disciplines'] or 'any'} area={brief['area'] or 'any'} "
+        f"age={brief['career'] or 'any'} theme={brief['theme_keywords']}"
+    )
+    for rank, item in enumerate(queue["items"][:10], 1):
+        print(f"{rank:2d}. {item['score']:.2f}  {item['name']}  — {'; '.join(item['reasons'][:3])}")
+    print(f"{len(queue['items'])} candidates -> {json_path} and {md_path} (nothing was sent anywhere)")
+    return 0
+
+
 def cmd_all(args: argparse.Namespace, paths: DataPaths) -> int:
     run_match(paths)
     cmd_graph(args, paths)
@@ -179,6 +198,11 @@ def build_parser() -> argparse.ArgumentParser:
         q.add_argument("--limit", type=int, default=200)
         q.add_argument("--out", type=Path, default=None)
         q.set_defaults(func=func)
+    oc = sub.add_parser("opencall", help="brief -> ranked review queue (JSON + Markdown)")
+    oc.add_argument("--brief", required=True, help="path to a .md/.txt brief, or the brief text itself")
+    oc.add_argument("--limit", type=int, default=50)
+    oc.add_argument("--out-dir", type=Path, default=None, help="default: <data-dir>/out/opencall")
+    oc.set_defaults(func=cmd_opencall)
     return parser
 
 

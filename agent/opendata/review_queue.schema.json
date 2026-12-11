@@ -9,6 +9,8 @@
     "schema_version": {"const": "1.0"},
     "generated_at": {"type": "string", "format": "date-time"},
     "profile": {"type": "string", "description": "Name of the editorial profile used for scoring"},
+    "brief": {"type": "object", "description": "How an open-call brief was read (opencall command only)"},
+    "semantic": {"type": "string", "description": "Embedding model used for brief similarity, if any"},
     "items": {
       "type": "array",
       "items": {

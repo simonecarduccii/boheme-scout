@@ -259,7 +259,30 @@ GET requests and read-only SPARQL queries. Nothing is written to Notion or to th
 make data            # python -m agent.opendata fetch: Wikidata + 2,000 ULAN records into data/ (~1.5 h, polite pace)
 make opendata-eval   # matching and affinity evaluations, held-out split, vs baselines
 make opendata        # match + graph + review queue -> data/out/
+make opencall        # example brief -> data/out/opencall/<date>-<title>/review_queue.{json,md}
 ```
+
+### Daily use: one open call in, one review queue out
+
+```sh
+python -m agent.opendata opencall --brief briefs/example_open_call.md     # a .md/.txt file...
+python -m agent.opendata opencall --brief "Fotografia e video, artiste/i in Italia, under 35"   # ...or plain text
+```
+
+The brief can be free text or contain `Field: value` lines, in Italian or English. The fields read are
+`Tema/Theme`, `Parole chiave/Keywords`, `Discipline`, `Area` and `Età/Age`. The parser understands disciplines (fotografia/photography, video,
+installazione, performance, pittura, scultura, disegno, nuovi media, suono, tessile, ceramica, fumetto,
+incisione), area (Italy, Italian cities and regions, Europe; "internazionale" means no place criterion) and
+age or career ("under 35", "fino a 35 anni", "nati dopo il 1990", "emergenti", "mid-career"). Theme keywords
+are matched against descriptions, roles and relations. Write them in English as well, because Wikidata descriptions are in English.
+The command prints how it read the brief and the top 10, then writes two files to
+`data/out/opencall/<date>-<title>/`:
+
+- `review_queue.json`: schema 1.0 as below, plus a `brief` object with what was understood;
+- `review_queue.md`: the same list as a readable report. For each candidate it shows the score, birth year, one line per
+  reason and links to the sources, and it warns when the sources disagree.
+
+[`briefs/example_open_call.md`](briefs/example_open_call.md) is a fictional but realistic example. It is not a real Bohème call.
 
 ### Sources (public data only)
 

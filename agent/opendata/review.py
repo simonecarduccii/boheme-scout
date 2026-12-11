@@ -20,8 +20,10 @@ SCHEMA_PATH = Path(__file__).with_name("review_queue.schema.json")
 STATUSES = ("pending", "approved", "rejected", "on_hold")
 
 
-def queue_item(artist: ArtistProfile, profile: EditorialProfile, popularity: float) -> dict[str, Any]:
-    result = score_affinity(profile, artist)
+def queue_item(
+    artist: ArtistProfile, profile: EditorialProfile, popularity: float, similarity: float | None = None
+) -> dict[str, Any]:
+    result = score_affinity(profile, artist, theme_similarity=similarity)
     return {
         "id": artist.id,
         "name": artist.name,
@@ -49,10 +51,13 @@ def build_queue(
     *,
     limit: int = 200,
     generated_at: datetime | None = None,
+    similarities: dict[str, float] | None = None,
 ) -> dict[str, Any]:
+    """``similarities`` (artist id -> [0, 1]) feed the ``theme`` component when embeddings are on."""
     artists = list(artists)
     popularity = popularity_scores(artists)
-    items = [queue_item(a, profile, popularity[a.id]) for a in artists]
+    sims = similarities or {}
+    items = [queue_item(a, profile, popularity[a.id], sims.get(a.id)) for a in artists]
     items = [i for i in items if i["score"] > 0 and i["score"] >= profile.min_score]
     items.sort(key=lambda i: (-i["score"], -i["popularity"], i["id"]))
     stamp = (generated_at or datetime.now(timezone.utc)).replace(microsecond=0).isoformat()
