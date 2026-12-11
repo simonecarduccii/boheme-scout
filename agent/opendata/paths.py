@@ -23,6 +23,10 @@ class DataPaths:
         return self.root / "raw" / "ulan_records.jsonl"
 
     @property
+    def distractors(self) -> Path:
+        return self.root / "raw" / "ulan_distractors.jsonl"
+
+    @property
     def matches(self) -> Path:
         return self.root / "derived" / "matches.json"
 
@@ -33,6 +37,10 @@ class DataPaths:
     @property
     def model(self) -> Path:
         return self.root / "derived" / "matcher_model.json"
+
+    @property
+    def embeddings(self) -> Path:
+        return self.root / "derived" / "embeddings"
 
     @property
     def out(self) -> Path:

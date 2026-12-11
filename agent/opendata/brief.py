@@ -55,6 +55,22 @@ DISCIPLINES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "printmaking": (("incision", "stampa d'arte", "printmak"), ("printmaker", "engraver")),
 }
 
+DISCIPLINES_IT = {
+    "photography": "fotografia",
+    "video and moving image": "video e immagine in movimento",
+    "installation": "installazione",
+    "performance": "performance",
+    "painting": "pittura",
+    "sculpture": "scultura",
+    "drawing and illustration": "disegno e illustrazione",
+    "new media": "nuovi media",
+    "sound": "arte sonora",
+    "textile": "arte tessile",
+    "ceramics": "ceramica",
+    "comics": "fumetto",
+    "printmaking": "incisione e stampa",
+}
+
 # Italian name -> English label used by Wikidata
 CITIES = {
     "torino": "turin", "milano": "milan", "roma": "rome", "napoli": "naples", "firenze": "florence",
@@ -103,6 +119,11 @@ class BriefSummary:
     born_to: int | None = None
     career: str = ""
     text: str = ""
+
+    @property
+    def query(self) -> str:
+        """Text used to embed the brief's theme."""
+        return "; ".join(part for part in (self.theme, ", ".join(self.theme_keywords)) if part)
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -189,11 +210,13 @@ def _area(text: str) -> tuple[list[Facet], list[str]]:
     regions = [r for r in REGIONS if r in low]
     italy = "itali" in low or bool(regions) or bool(facets)
     if italy:
-        facets.append(Facet("Italy", ("italy", "italian"), 0.8 if labels else 1.0))
+        facets.append(Facet("Italy", ("italy", "italian"), 0.8 if labels else 1.0, "Italia"))
         labels.extend(r.capitalize() for r in regions)
         labels.append("Italy")
     if "europ" in low:
-        facets.append(Facet("Europe", EUROPE + (() if italy else ("italy", "italian")), 0.5 if italy else 1.0))
+        facets.append(
+            Facet("Europe", EUROPE + (() if italy else ("italy", "italian")), 0.5 if italy else 1.0, "Europa")
+        )
         labels.append("Europe")
     return facets, labels
 
@@ -209,14 +232,15 @@ def parse_brief(text: str, *, today: date | None = None) -> tuple[EditorialProfi
     theme_keywords = keywords or _keywords(theme)
     disc_text = fields.get("disciplines", text).lower()
     disciplines = [label for label, (brief_words, _) in DISCIPLINES.items() if any(w in disc_text for w in brief_words)]
-    media = [Facet(label, DISCIPLINES[label][1]) for label in disciplines]
+    media = [Facet(label, DISCIPLINES[label][1], 1.0, DISCIPLINES_IT[label]) for label in disciplines]
     places, area = _area(fields.get("area", text))
     born_from, born_to, career = _age(fields.get("eligibility", text), today)
     weights = {
-        "media": 0.35 if media else 0.0,
-        "place": 0.25 if places else 0.0,
-        "generation": 0.2 if (born_from or born_to) else 0.0,
-        "theme": 0.15 if theme_keywords else 0.0,
+        # the theme is what makes a call specific: it weighs as much as discipline, place and age together
+        "media": 0.25 if media else 0.0,
+        "place": 0.15 if places else 0.0,
+        "generation": 0.15 if (born_from or born_to) else 0.0,
+        "theme": 0.4 if (theme_keywords or theme) else 0.0,
         "network": 0.05,
     }
     profile = EditorialProfile(
@@ -227,7 +251,7 @@ def parse_brief(text: str, *, today: date | None = None) -> tuple[EditorialProfi
         places=places,
         born_from=born_from,
         born_to=born_to,
-        soft_years=5,
+        soft_years=2,  # one year of tolerance: age limits are usually checked at the deadline
         theme_keywords=tuple(theme_keywords),
         min_score=0.2,
     )

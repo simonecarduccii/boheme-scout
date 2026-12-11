@@ -98,13 +98,23 @@ def evaluate(
     wikidata: Sequence[ArtistRecord],
     ulan: Sequence[ArtistRecord],
     *,
+    distractors: Sequence[ArtistRecord] = (),
     test_share: float = 0.5,
     bootstrap: int = 500,
     log: Callable[[str], None] = lambda _msg: None,
 ) -> dict[str, Any]:
+    """``distractors``: ULAN-only records (no in-scope Wikidata artist is them), split like the pool.
+
+    Any pair that links a Wikidata artist to a distractor is a false positive.
+    """
     stripped = [replace(w, external_ids={}) for w in wikidata]
+    gold_pool = {name: [u for u in ulan if split(u.source_id, test_share) == name] for name in ("dev", "test")}
+    gold = {name: gold_pairs(wikidata, pool) for name, pool in gold_pool.items()}
+    pool_ids = {u.source_id for u in ulan}
+    extra = [d for d in distractors if d.source_id not in pool_ids]
+    ulan = [*ulan, *extra]
     parts = {name: [u for u in ulan if split(u.source_id, test_share) == name] for name in ("dev", "test")}
-    gold = {name: gold_pairs(wikidata, pool) for name, pool in parts.items()}
+    distractor_keys = {d.key for d in extra}
 
     pairs = candidate_pairs(stripped, ulan)
     log(f"match-eval: {len(pairs)} candidate pairs")
@@ -134,16 +144,21 @@ def evaluate(
 
     right_keys = [u.key for u in test_pool]
     for result in systems.values():
+        result["test"]["fp_on_distractors"] = sum(1 for _, right in result["predicted"] if right in distractor_keys)
         result["test_ci95"] = bootstrap_f1(result.pop("predicted"), gold["test"], right_keys, iterations=bootstrap)
 
     test_candidates = {p for p, _ in rows["test"]}
     report: dict[str, Any] = {
         "protocol": "dev/test split by hash of ULAN id; fit and threshold on dev only; test held out",
         "gold": "Wikidata P245 (ULAN id) links; P245 hidden from the matcher",
+        "distractors": "ULAN-only records: namesakes and same-surname people linked to out-of-scope Wikidata "
+        "items, plus people related to pool artists; every link to one is a false positive",
         "sizes": {
             "wikidata_records": len(wikidata),
             "ulan_dev": len(parts["dev"]),
             "ulan_test": len(test_pool),
+            "distractors_dev": sum(1 for u in parts["dev"] if u.key in distractor_keys),
+            "distractors_test": sum(1 for u in parts["test"] if u.key in distractor_keys),
             "gold_dev": len(gold["dev"]),
             "gold_test": len(gold["test"]),
             "candidate_pairs_test": len(test_candidates),

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable, Sequence
+from datetime import date
 from typing import Any
 
 from .affinity import EditorialProfile, popularity_scores, score_affinity
@@ -122,3 +123,43 @@ def evaluate_references(profile: EditorialProfile, artists: Sequence[ArtistProfi
     report = compare(artists, labels, profile)
     report["label"] = "reference_artists from the profile (editors' picks; never used to configure the scorer)"
     return report
+
+
+# Declared set of proxy briefs (structural criteria only), fixed before looking at results.
+PROXY_BRIEFS = (
+    "Fotografia e video, artiste e artisti italiani o europei, nati dopo il 1980",
+    "Pittura, artisti europei, nessun limite di età",
+    "Scultura e installazione, open call internazionale, nati dopo il 1970",
+    "International photography award, open to photographers under 40",
+    "Performance e nuovi media, artisti italiani emergenti",
+    "Disegno e illustrazione, artisti europei nati dopo il 1975",
+)
+
+
+def evaluate_cross_source_briefs(
+    wikidata: Sequence[ArtistRecord],
+    ulan: Sequence[ArtistRecord],
+    *,
+    briefs: Sequence[str] = PROXY_BRIEFS,
+    today: date | None = None,
+) -> dict[str, Any]:
+    """The cross-source proxy over several briefs: more positives, one fixed protocol."""
+    from .brief import parse_brief
+
+    per_brief: dict[str, Any] = {}
+    for text in briefs:
+        profile, _ = parse_brief(text, today=today or date(2026, 12, 11))
+        per_brief[text] = evaluate_cross_source(profile, wikidata, ulan)
+    usable = [r for r in per_brief.values() if 0 < r["positives"] < r["n"]]
+    systems = ("affinity", "baseline_popularity", "baseline_random_mean_of_20")
+    macro = {
+        s: {m: sum(r[s][m] for r in usable) / len(usable) for m in ("auc", "average_precision", "precision_at_50")}
+        for s in systems
+    } if usable else {}  # fmt: skip
+    return {
+        "method": "cross-source proxy (scorer sees Wikidata only, label from ULAN) for each declared brief; "
+        "macro mean over briefs with at least one positive",
+        "briefs": per_brief,
+        "total_positives": sum(r["positives"] for r in per_brief.values()),
+        "macro": macro,
+    }

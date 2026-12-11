@@ -16,6 +16,7 @@ from agent.opendata.opencall import render_markdown, run_opencall, slugify
 from agent.opendata.paths import DataPaths
 from agent.opendata.records import ArtistRecord, Relation, save_jsonl
 from agent.opendata.review import SCHEMA_PATH, validate_queue
+from agent.opendata.wikitext import ArtistText
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "briefs" / "example_open_call.md"
 TODAY = date(2026, 12, 11)
@@ -92,36 +93,53 @@ def test_run_opencall_ranks_and_writes_json_and_markdown(tmp_path: Path) -> None
     artists = [
         artist("Q1", "Ada Fit", birth_year=1995, countries=["Italy"], occupations=["photographer"],
                description="photographer of urban periphery", website="https://ada.example"),
-        artist("Q2", "Bea Half", birth_year=1980, countries=["Italy"], occupations=["video artist"],
+        artist("Q2", "Bea Text", birth_year=1992, countries=["Italy"], occupations=["video artist"],
                relations=[Relation("represented_by", "wikidata:Q9", "Galleria")]),
-        artist("Q3", "Old Painter", birth_year=1950, countries=["France"], occupations=["painter"]),
+        artist("Q5", "Cleo Plain", birth_year=1993, countries=["Italy"], occupations=["photographer"]),
+        artist("Q3", "Old Photographer", birth_year=1950, countries=["Italy"], occupations=["photographer"]),
+        artist("Q6", "Foreign Photographer", birth_year=1995, countries=["France"], occupations=["photographer"]),
         artist("Q4", "Dead Photographer", birth_year=1992, death_year=2020, countries=["Italy"],
                occupations=["photographer"]),
     ]  # fmt: skip
+    long_text = ArtistText(
+        "Bea Text (Roma, 1962) is an Italian video artist. Her films follow the changing borders of the city.",
+        "Wikipedia (en)",
+        "https://en.wikipedia.org/wiki/Bea_Text",
+    )
     json_path, md_path, queue = run_opencall(
         EXAMPLE.read_text(), artists, tmp_path, today=TODAY, generated_at=datetime(2026, 12, 11, tzinfo=timezone.utc),
-        similarity=lambda arts: {a.id: 0.5 for a in arts}, similarity_label="test-embeddings",
+        texts=lambda arts: {"wikidata:Q2": long_text},
+        similarity=lambda query, bodies: {"wikidata:Q2": (0.9, "Her films follow the changing borders of the city.")},
+        similarity_label="test-embeddings",
     )  # fmt: skip
     assert json_path.parent.name == "2026-12-11-soglie-abitare-il-margine"
     names = [i["name"] for i in queue["items"]]
-    assert names[0] == "Ada Fit" and "Old Painter" not in names and "Dead Photographer" not in names
-    assert any(r.startswith("theme 'urban'") for r in queue["items"][0]["reasons"])
-    assert any("semantic similarity 0.50" in r for r in queue["items"][1]["reasons"])
+    assert names[:2] == ["Bea Text", "Ada Fit"] and names[-1] == "Cleo Plain"
+    assert not {"Old Photographer", "Foreign Photographer", "Dead Photographer"} & set(names)  # hard filters
+    bea, ada, cleo = queue["items"]
+    assert any(r.startswith("theme 'border'") for r in bea["reasons"])
+    assert any("similarity 0.90" in r for r in bea["reasons"]) and any("affinità 0,90" in r for r in bea["reasons_it"])
+    assert bea["warnings"] and "1962" in bea["warnings"][0] and bea["details"]["text_url"].endswith("Bea_Text")
+    assert any(r.startswith("theme 'urban'") for r in ada["reasons"])
+    assert cleo["reasons_it"][-1] == "tema non valutabile: nessun testo esteso sul lavoro"
     saved = json.loads(json_path.read_text())
     jsonschema.validate(saved, json.loads(SCHEMA_PATH.read_text()))
     assert validate_queue(saved) == [] and saved["brief"]["born_from"] == 1991
     md = md_path.read_text()
-    assert "### 1. Ada Fit — " in md and "[wikidata Q1](https://www.wikidata.org/wiki/Q1)" in md
-    assert "Website: https://ada.example" in md and "test-embeddings" in md and "born 1991 or later" in md
+    assert md.startswith("# Coda di revisione: Soglie") and "## Come è stato letto il bando" in md
+    assert "### 1. Bea Text — 0," in md and "⚠ date da verificare" in md and "**Da verificare:**" in md
+    assert "[wikidata Q1](https://www.wikidata.org/wiki/Q1)" in md and "[Wikipedia (en)](https://en.wikipedia.org" in md
+    assert "Sito: https://ada.example" in md and "test-embeddings" in md and "nate/i dal 1991 in poi" in md
+    assert "fotografia, video e immagine in movimento, installazione" in md and "fino a 35 anni" in md
 
 
 def test_markdown_edge_cases() -> None:
-    _, summary = parse_brief("Something", today=TODAY)
+    _, summary = parse_brief("International call. Mid-career artists.", today=TODAY)
     queue = {"generated_at": "t", "items": []}
-    assert "No candidate reached" in render_markdown(queue, summary)
-    summary.born_from, summary.born_to = 1960, 1990
-    assert "born 1960-1990" in render_markdown(queue, summary)
-    summary.born_from = None
+    out = render_markdown(queue, summary)
+    assert "Nessuna candidatura" in out and "metà carriera" in out and "internazionale" in out
+    assert "nate/i tra il 1966 e il 1991" in out
+    summary.born_from, summary.career = None, ""
     item = {
         "name": "X",
         "score": 0.5,
@@ -130,7 +148,12 @@ def test_markdown_edge_cases() -> None:
         "details": {"conflicts": ["birth_year: 1 vs 2"]},
     }
     out = render_markdown({"generated_at": "t", "items": [item]}, summary)
-    assert "born 1990 or earlier" in out and "Sources disagree" in out
+    assert "nate/i entro il 1991" in out and "Le fonti non concordano" in out and "non specificata" in out
+    summary.born_to = None
+    summary.career = "born from 1990"
+    assert "nate/i dal 1990" in render_markdown(queue, summary) and "nessun limite" in render_markdown(queue, summary)
+    summary.career = "emerging (assumed: under 40)"
+    assert "emergenti" in render_markdown(queue, summary)
     assert slugify("!!!") == "open-call" and slugify("Soglie: abitare") == "soglie-abitare"
 
 
@@ -145,7 +168,8 @@ def test_cli_opencall(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     save_jsonl(ulan, paths.ulan)
     base = ["--data-dir", str(paths.root)]
     assert main([*base, "eval-match", "--bootstrap", "5", "--out", str(tmp_path / "m.json")]) == 0
-    assert main([*base, "opencall", "--brief", "Fotografia, Italia, under 35", "--limit", "5"]) == 0
+    brief = ["opencall", "--brief", "Fotografia, Italia, under 35", "--limit", "5"]
+    assert main([*base, *brief, "--no-text", "--no-embeddings"]) == 0
     out = capsys.readouterr().out
     assert "disciplines=['photography']" in out and "nothing was sent anywhere" in out
     assert list((paths.out / "opencall").glob("*/review_queue.md"))

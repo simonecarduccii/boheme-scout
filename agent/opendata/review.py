@@ -7,12 +7,12 @@ Schema: ``agent/opendata/review_queue.schema.json`` (``schema_version`` 1.0).
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .affinity import EditorialProfile, popularity_scores, score_affinity
+from .affinity import EditorialProfile, ThemeEvidence, popularity_scores, score_affinity
 from .merge import ArtistProfile
 
 SCHEMA_VERSION = "1.0"
@@ -21,15 +21,22 @@ STATUSES = ("pending", "approved", "rejected", "on_hold")
 
 
 def queue_item(
-    artist: ArtistProfile, profile: EditorialProfile, popularity: float, similarity: float | None = None
+    artist: ArtistProfile,
+    profile: EditorialProfile,
+    popularity: float,
+    theme: ThemeEvidence | None = None,
+    warnings: Sequence[tuple[str, str]] = (),
 ) -> dict[str, Any]:
-    result = score_affinity(profile, artist, theme_similarity=similarity)
+    result = score_affinity(profile, artist, theme=theme)
     return {
         "id": artist.id,
         "name": artist.name,
         "sources": artist.sources,
         "score": result.score,
         "reasons": list(result.reasons),
+        "reasons_it": list(result.reasons_it),
+        "warnings": [en for en, _ in warnings],
+        "warnings_it": [it for _, it in warnings],
         "status": "pending",
         "components": result.components,
         "popularity": round(popularity, 4),
@@ -51,13 +58,15 @@ def build_queue(
     *,
     limit: int = 200,
     generated_at: datetime | None = None,
-    similarities: dict[str, float] | None = None,
+    themes: Mapping[str, ThemeEvidence] | None = None,
+    warnings: Mapping[str, Sequence[tuple[str, str]]] | None = None,
 ) -> dict[str, Any]:
-    """``similarities`` (artist id -> [0, 1]) feed the ``theme`` component when embeddings are on."""
+    """``themes`` (long text, embedding similarity) and ``warnings`` (date checks) are keyed by artist id."""
     artists = list(artists)
     popularity = popularity_scores(artists)
-    sims = similarities or {}
-    items = [queue_item(a, profile, popularity[a.id], sims.get(a.id)) for a in artists]
+    themes = themes or {}
+    warnings = warnings or {}
+    items = [queue_item(a, profile, popularity[a.id], themes.get(a.id), warnings.get(a.id, ())) for a in artists]
     items = [i for i in items if i["score"] > 0 and i["score"] >= profile.min_score]
     items.sort(key=lambda i: (-i["score"], -i["popularity"], i["id"]))
     stamp = (generated_at or datetime.now(timezone.utc)).replace(microsecond=0).isoformat()

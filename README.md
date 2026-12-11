@@ -143,7 +143,7 @@ cause and suggests `--offline`.
 
 ```sh
 make check                    # ruff check + ruff format --check + mypy + pytest (coverage gate 85%)
-pytest -m "not ollama"        # what CI runs: 129 tests, ~7 s, no network and no Ollama
+pytest -m "not ollama"        # what CI runs: 154 tests, ~9 s, no network and no Ollama
 pytest -m ollama              # live smoke test against a local Ollama (skipped if it is not running)
 ```
 
@@ -257,6 +257,7 @@ GET requests and read-only SPARQL queries. Nothing is written to Notion or to th
 
 ```sh
 make data            # python -m agent.opendata fetch: Wikidata + 2,000 ULAN records into data/ (~1.5 h, polite pace)
+make distractors     # python -m agent.opendata fetch-distractors: 600 ULAN-only records for the matching evaluation
 make opendata-eval   # matching and affinity evaluations, held-out split, vs baselines
 make opendata        # match + graph + review queue -> data/out/
 make opencall        # example brief -> data/out/opencall/<date>-<title>/review_queue.{json,md}
@@ -269,26 +270,55 @@ python -m agent.opendata opencall --brief briefs/example_open_call.md     # a .m
 python -m agent.opendata opencall --brief "Fotografia e video, artiste/i in Italia, under 35"   # ...or plain text
 ```
 
-The brief can be free text or contain `Field: value` lines, in Italian or English. The fields read are
-`Tema/Theme`, `Parole chiave/Keywords`, `Discipline`, `Area` and `Età/Age`. The parser understands disciplines (fotografia/photography, video,
-installazione, performance, pittura, scultura, disegno, nuovi media, suono, tessile, ceramica, fumetto,
-incisione), area (Italy, Italian cities and regions, Europe; "internazionale" means no place criterion) and
-age or career ("under 35", "fino a 35 anni", "nati dopo il 1990", "emergenti", "mid-career"). Theme keywords
-are matched against descriptions, roles and relations. Write them in English as well, because Wikidata descriptions are in English.
-The command prints how it read the brief and the top 10, then writes two files to
-`data/out/opencall/<date>-<title>/`:
+**Reading the brief.** The brief can be free text or contain `Field: value` lines, in Italian or English. The fields read are `Tema/Theme`,
+`Parole chiave/Keywords`, `Discipline`, `Area` and `Età/Age`. The parser understands disciplines (fotografia/photography, video, installazione,
+performance, pittura, scultura, disegno, nuovi media, suono, tessile, ceramica, fumetto, incisione), area (Italy, Italian
+cities and regions, Europe; "internazionale" means no place criterion) and age or career ("under 35", "fino a 35 anni",
+"nati dopo il 1990", "emergenti", "mid-career").
 
-- `review_queue.json`: schema 1.0 as below, plus a `brief` object with what was understood;
-- `review_queue.md`: the same list as a readable report. For each candidate it shows the score, birth year, one line per
-  reason and links to the sources, and it warns when the sources disagree.
+**Requirements are filters.** Discipline, place and age stated in the brief are hard requirements, with one year of
+tolerance on age. Ineligible artists never reach the queue.
+
+**Two stages.**
+1. Eligible artists are ranked on discipline, place and age, and the best 150 (`--shortlist`) move on.
+2. For those 150, the command reads the **lead of their Wikipedia article** (English, then Italian) when they have one.
+   Otherwise it uses the descriptions. It then scores the **theme**, which counts for 40% of the score, as much as discipline,
+   place and age together:
+   - *keywords*: whole-word match in the long text, worth 0.6. The matching sentence is quoted in the reason.
+   - *embeddings*: `nomic-embed-text` through a local Ollama. The best sentence is compared with the brief's theme, and the
+     cosine is calibrated against generic bios ("Italian photographer", "artista italiano"…). A sentence counts only if it is
+     closer to the theme than any generic bio. The sentence is quoted.
+   - With no long text, the theme is "not assessable" and gets a neutral 0.2, said explicitly in the reasons.
+   Run without Ollama (`--no-embeddings`) or offline (`--no-text`) and the command still works, with keywords only.
+
+**Date checks (do not trust one source).** Each shortlisted artist's birth year is compared with:
+- the other source (ULAN);
+- the year stated in the Wikipedia lead or in the Italian Wikidata description ("(Avellino, 1962)", "born 1962");
+- the start of their work period (P2031);
+- the earliest year of activity in the text (exhibitions, films, studies, prizes), which must not come before age 12;
+- plausibility (at least 14 years old).
+
+Inconsistencies are listed in `warnings` and shown as ⚠ in the Markdown. An age-restricted call needs a human
+check before contact. Real cases found this way include a Wikidata birth year of 1992 for an artist whose debut was in 2000
+and whose article says 1962, and a birth year of 2000 for a photographer active since 1980.
+
+Output, in `data/out/opencall/<date>-<title>/`:
+
+- `review_queue.json`: schema 1.0, in English. Each item adds `reasons_it`, `warnings` and `warnings_it`. The file also carries
+  a `brief` object with what the parser understood and `semantic` (the embedding model used).
+- `review_queue.md`: the readable report **in Italian** for Bohème's editors. It shows how the brief was read, then for each candidate
+  the score, birth year, reasons, date warnings and links to Wikidata, ULAN and Wikipedia.
 
 [`briefs/example_open_call.md`](briefs/example_open_call.md) is a fictional but realistic example. It is not a real Bohème call.
+On the current data, with Ollama, the first run takes about 3 minutes because it reads about 150 Wikipedia pages at 1 request/s.
+Later runs read from the cache and take seconds.
 
 ### Sources (public data only)
 
 | Source | What | Access | Licence |
 |---|---|---|---|
 | [Wikidata](https://www.wikidata.org) | humans with an occupation under *visual artist* (Q3391743), born 1960 or later: label, aliases, description, birth/death year, birthplace, citizenship (+ demonym), occupations, movement (P135), represented by (P1875), exhibition history (P608), member of (P463), student of (P1066), website (P856), ULAN id (P245), sitelinks | SPARQL on the [QLever](https://qlever.dev) mirror, `https://qlever.dev/api/wikidata` | CC0 |
+| [Wikipedia](https://www.wikipedia.org) (en, it) | lead paragraphs of the article of shortlisted artists (theme, date checks), quoted briefly with a link | `https://<lang>.wikipedia.org/wiki/<title>`; robots.txt allows `/wiki/` and disallows `/w/api.php` and `/api/`, so the API is not used | CC BY-SA 4.0 |
 | [Getty ULAN](https://www.getty.edu/research/tools/vocabularies/ulan/) | names and variants, birth/death year, birthplace, nationality, roles, professional relations (collaborated with, member/founder of, student/teacher of) | one Linked Art JSON record per id, `https://vocab.getty.edu/ulan/<id>.json` | [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/): credit "Getty Union List of Artist Names®" |
 
 **Why QLever and not `query.wikidata.org`:** `query.wikidata.org/robots.txt` disallows `/sparql`,
@@ -348,69 +378,97 @@ The file is ready to import into Notion or the admin.
 
 ### Evaluation (held-out data, against baselines)
 
-Run on 2026-12-11. Data: 158,576 Wikidata artists; 799 ULAN records, a deterministic hash sample of the 6,235 ULAN
-ids that Wikidata links to. This is the first 800 of the planned 2,000; `make data` downloads the rest. The
-committed reports, which contain aggregate numbers only, are
-[`eval/opendata/match_results.json`](eval/opendata/match_results.json) and
-[`eval/opendata/affinity_results.json`](eval/opendata/affinity_results.json).
+Run on 2026-12-11. The data are 158,576 Wikidata artists and 1,999 ULAN records. The ULAN records are a deterministic hash sample
+of the 6,235 ULAN ids that Wikidata links to; one id returned 404. There are also 595 ULAN-only distractors. The committed
+reports contain aggregate numbers only:
+[`match_results.json`](eval/opendata/match_results.json) (with distractors),
+[`match_results_pool_only.json`](eval/opendata/match_results_pool_only.json),
+[`affinity_results.json`](eval/opendata/affinity_results.json) and
+[`theme_results.json`](eval/opendata/theme_results.json).
 
-**Identity resolution. Gold: the real Wikidata→ULAN links (P245), with a held-out sample.** ULAN records are
-split 50/50 by a hash of their id. The logistic weights and the threshold are fitted on **dev only**
-(390 ULAN records). The numbers below come from **test** (409 ULAN records, 409 gold links), matched against all
-158,576 Wikidata records, with P245 hidden from the matcher. Every pool record was reached through a P245
-link, so every predicted pair can be checked.
+**1. Identity resolution. Gold: the real Wikidata→ULAN links (P245).** ULAN records are split 50/50 by a hash of their
+id. The logistic weights and the threshold are fitted on **dev only**. The numbers below come from **test**: 1,023 gold links,
+matched against all 158,576 Wikidata records, with P245 hidden from the matcher.
 
-| System (test split) | Precision | Recall | F1 (95% bootstrap CI) |
+*Distractors* make precision harder to earn. These are ULAN records that are **not** any in-scope artist (595, of which 273 are in test):
+- people who share the exact name of a pool artist, or only the surname;
+- people linked to *other*, out-of-scope Wikidata items, so they are known to be different people;
+- people a pool artist is professionally related to in ULAN.
+
+Any link to a distractor is a false positive. `python -m agent.opendata fetch-distractors` downloads them.
+
+| System (test split) | Pool only: P / R / F1 | **With distractors**: P / R / F1 (95% CI) | FP on distractors |
 |---|---|---|---|
-| Baseline: same normalised name | 0.970 | 0.941 | 0.955 (0.939–0.969) |
-| Learned, name features only (ablation) | 0.988 | 0.973 | 0.980 (0.967–0.991) |
-| **Learned, all features** | **0.990** | **0.990** | **0.990 (0.980–1.000)** |
+| Baseline: same normalised name | 0.976 / 0.942 / 0.959 | 0.957 / 0.942 / 0.950 (0.939–0.960) | 19 |
+| Learned, name features only (ablation) | 0.991 / 0.979 / 0.985 | 0.976 / 0.979 / 0.978 (0.970–0.984) | 17 |
+| **Learned, all features** | **0.995 / 0.993 / 0.994** | **0.983 / 0.982 / 0.983 (0.977–0.989)** | **13** |
 
-Blocking recall on test is 0.998. On the same 409 records the full matcher removes about four fifths of the
-baseline's errors: 8 errors against 36 (4 FP + 4 FN vs 12 FP + 24 FN). The baseline loses recall on name variants
-and spelling differences, and loses precision on homonyms. Birth year and nationality are what fix the homonyms.
+With distractors, the full matcher makes 35 errors against the baseline's 102 (17 FP + 18 FN vs 43 FP + 59 FN). Blocking
+recall is 0.999. The remaining false positives are mostly namesakes with no birth year in ULAN, where the name is all there is to go on.
 
-**Affinity vs popularity (held-out labels).** The repo has no editorial picks yet, so the check uses a
-*cross-source proxy*. On the 409 test-split artists, the scorer sees only the Wikidata record. The label comes
-from the independent Getty ULAN record of the same person: ULAN must place the artist in the profile's media, place
-and generation (example profile, 12 positives). The scorer is configured by hand and was never fitted on these labels.
+**2. Affinity vs popularity (cross-source proxy, declared method).** For each brief, the scorer sees only the Wikidata
+record of the 1,023 test-split artists. The label comes from the independent Getty ULAN record of the same person: ULAN
+must place the artist in the brief's disciplines, place and age. The scorer is configured by hand and never fitted on these labels. Two
+settings are reported:
+- the example profile (29 positives);
+- six briefs **declared in code before running** (`PROXY_BRIEFS` in `eval_affinity.py`: photography/video in Italy or
+  Europe, painting in Europe, sculpture/installation internationally, a photography award under 40, performance/new media in Italy, and
+  illustration in Europe), with **313 positives** in total. One brief has no positive and is left out of the macro mean.
 
-| Ranking | AUC | Average precision | P@50 |
+| Ranking | Example profile: AUC / AP / P@50 | 6 briefs, macro: AUC / AP / P@50 |
+|---|---|---|
+| Random (mean of 20) | 0.490 / 0.031 / 0.024 | 0.497 / 0.066 / 0.062 |
+| Baseline: popularity (sitelinks) | 0.322 / 0.021 / 0.000 | 0.443 / 0.058 / 0.012 |
+| **Affinity** | **0.982 / 0.686 / 0.500** | **0.923 / 0.710 / 0.444** |
+
+This checks that discipline, place and age are read correctly from noisy data. It does not measure editorial taste. That requires
+`reference_artists` (editors' past picks) in a local profile; `eval-affinity` then reports them with the same metrics and baselines.
+
+**3. Theme (embeddings) vs keywords (held-out labels: Wikidata genre P136).** The method is in `eval_theme.py` and was fixed before running.
+- *Population:* 284 in-scope artists with an English Wikipedia article and one of 9 visual-art genres (portrait, public art,
+  landscape painting, figurative art, installation art, abstract art, documentary film, performance art, comic).
+- *Brief:* for each genre, the brief is "label: Wikidata description".
+- *Input and labels:* the scorers see only the Wikipedia lead. The genre statement is the label.
+- *Metric:* the macro mean over the 9 genres.
+
+| Theme ranking | macro AUC | AP | P@10 |
 |---|---|---|---|
-| Random (mean of 20) | 0.476 | 0.035 | 0.029 |
-| Baseline: popularity (Wikidata sitelinks) | 0.320 | 0.023 | 0.000 |
-| **Affinity (example profile)** | **0.969** | **0.530** | **0.200** |
+| Random | 0.487 | 0.124 | 0.089 |
+| Popularity | 0.572 | 0.157 | 0.122 |
+| Baseline: keywords (the method used before embeddings) | 0.772 | **0.403** | 0.422 |
+| Embeddings alone (`nomic-embed-text`, best sentence) | 0.770 | 0.357 | **0.489** |
+| **Keywords + embeddings (what `opencall` uses)** | **0.807** | 0.393 | 0.456 |
 
-Popularity ranks *worse* than random, because well-known artists are mostly older and not emerging. Only 12 positives
-means wide margins of error, so treat these numbers as a sanity check, not a measure of editorial taste. Once a real
-profile lists `reference_artists` (editors' past picks, kept out of the repo), `eval-affinity` also reports
-how well affinity recovers them. It uses the same metrics and baselines, and the scorer is never fitted on them.
+The combination beats the keyword baseline on AUC in 7 of 9 genres. The gain is real but modest (+0.035 AUC). Embeddings alone
+put more true positives in the top 10. Keywords are a strong baseline here because genre names often appear verbatim in the
+text. The embeddings matter for themes that are *described* rather than named, as in the example brief ("periferie urbane",
+"paesaggi di confine").
 
 Re-run everything:
 
 ```sh
-python -m agent.opendata fetch --ulan-sample 800   # or 2000 (default); cached responses are reused
-python -m agent.opendata eval-match                # -> eval/opendata/match_results.json, model fitted on dev
-python -m agent.opendata eval-affinity --profile profiles/example.json
-python -m agent.opendata all --profile profiles/example.json   # matches, graph, review queue in data/out/
+python -m agent.opendata fetch                   # 2,000 ULAN records (~1.5 h the first time, cached afterwards)
+python -m agent.opendata fetch-distractors       # 600 ULAN-only distractors (~25 min)
+python -m agent.opendata eval-match --no-distractors --out eval/opendata/match_results_pool_only.json
+python -m agent.opendata eval-match              # with distractors; also fits the model used by `match`
+python -m agent.opendata eval-affinity
+python -m agent.opendata eval-theme              # needs Ollama with nomic-embed-text; ~5 min the first time
+python -m agent.opendata all                     # matches, graph, review queue in data/out/
 ```
 
-On this data, `all` produces a graph with 13,600 nodes and 11,755 edges: 8,899 artists with at least one relation,
-314 galleries, 251 exhibitions, 246 movements and 2,869 groups. It also writes a review queue with the top 200 candidates.
+On this data, `all` produces a graph with 13,732 nodes and 11,871 edges: 8,942 artists with at least one relation,
+314 galleries, 251 exhibitions, 246 movements and 2,893 groups.
 
 ### Limits of this step
 
-- The ULAN pool contains only artists that Wikidata already links to. Precision is therefore tested against
-  Wikidata homonyms, but not against ULAN-only people. ULAN does not publish a list of its artists, and its SPARQL
-  endpoint is retired.
-- The Wikidata scope ("visual artist" subclasses) also covers film directors and comics artists. Affinity
-  ranks them down, but they stay in the graph.
-- Wikidata has few gallery and exhibition links for living artists (P1875: 2,150, P608: 285), so the graph is
-  sparse. Artists' websites (the browser agent) and exhibition pages are the natural next sources.
-- The affinity check is a proxy until editors provide reference picks. "Fit" is not artistic merit:
-  an editor decides.
-- Optional local embeddings (Ollama `nomic-embed-text`) for matching descriptions to the profile statement are not
-  wired in yet.
+- ULAN has no public search any more, so namesake distractors come through Wikidata (ULAN people linked to other
+  items) and through ULAN relations. People that neither covers are still missing.
+- Wikidata's scope ("visual artist" subclasses) also covers film directors and comics artists. Discipline filters remove them
+  from an open call when the brief names disciplines.
+- Few young artists have a Wikipedia article: in the example call, 32 of 36 eligible candidates have no long text, so their theme
+  is marked "not assessable". Artists' own websites (the browser agent) are the natural next source of text.
+- Wikidata has few gallery and exhibition links for living artists (P1875: 2,150, P608: 285), so the graph is sparse.
+- All affinity checks are proxies until editors provide reference picks. "Fit" is not artistic merit: an editor decides.
 
 ## Ethics and limits
 
@@ -446,10 +504,12 @@ Known technical limits:
 agent/            observe · query · extract · cards · policy · actions · pacing · judge · loop · graph
 agent/export/     formats.py (JSON/CSV/graph/run folder) · notion.py (Notion rows, offline)
 agent/cli.py      python -m agent / boheme-scout
-agent/opendata/   python -m agent.opendata: http (robots, pacing, cache) · wikidata · ulan · matching · merge ·
-                  network · affinity · review (+ review_queue.schema.json) · eval_match · eval_affinity · cli
+agent/opendata/   python -m agent.opendata: http (robots, pacing, cache) · wikidata · ulan · wikitext · matching · merge ·
+                  network · affinity · brief · opencall · datecheck · embeddings · review (+ schema) ·
+                  eval_match · eval_affinity · eval_theme · cli
+briefs/           example_open_call.md (fictional, realistic open-call brief)
 profiles/         example.json (illustrative editorial profile; real ones are *.local.json, git-ignored)
-eval/opendata/    match_results.json · affinity_results.json (aggregate metrics only)
+eval/opendata/    match_results(_pool_only).json · affinity_results.json · theme_results.json (aggregate metrics only)
 data/             downloads, cache, derived files and outputs (git-ignored; python -m agent.opendata fetch re-creates it)
 eval/             tasks.json (goals + expected artists) · run_eval.py (compat wrapper)
 bench/            python -m bench: runner.py · chart.py · results.json · results_before.json

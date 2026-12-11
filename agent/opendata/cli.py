@@ -1,10 +1,12 @@
 """Command line: ``python -m agent.opendata <command>``.
 
 fetch          download Wikidata artists and a sample of their ULAN records into data/raw
+fetch-distractors  download ULAN-only records (namesakes, related people) for the matching evaluation
 eval-match     identity resolution on the held-out split vs the exact-name baseline
 match          link Wikidata and ULAN records, write merged (enriched) profiles
 graph          build the artist / gallery / exhibition / movement graph and export it
 eval-affinity  affinity ranking vs popularity and random baselines
+eval-theme     theme ranking (embeddings) vs keyword, popularity and random baselines
 queue          write the review queue JSON (never sent anywhere)
 opencall       daily: an open-call brief (file or text) -> ranked review queue, JSON + Markdown
 all            match, graph and queue in one go (expects fetched data)
@@ -15,15 +17,17 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from .affinity import EditorialProfile
 from .brief import read_brief
-from .eval_affinity import evaluate_cross_source, evaluate_references
+from .embeddings import EmbeddingError, OllamaEmbedder, brief_similarities
+from .eval_affinity import evaluate_cross_source, evaluate_cross_source_briefs, evaluate_references
 from .eval_match import evaluate
-from .fetch import fetch_all
+from .eval_theme import collect_theme_data, evaluate_themes
+from .fetch import fetch_all, fetch_distractors
 from .http import PoliteClient
 from .matching import LogisticModel, Match, ScoredMatcher
 from .merge import ArtistProfile, merge_records
@@ -32,6 +36,7 @@ from .opencall import run_opencall
 from .paths import DataPaths
 from .records import load_jsonl
 from .review import build_queue, write_queue
+from .wikitext import collect_texts
 
 DEFAULT_PROFILE = Path("profiles/example.json")
 
@@ -53,16 +58,27 @@ def cmd_fetch(args: argparse.Namespace, paths: DataPaths) -> int:
     return 0
 
 
+def cmd_fetch_distractors(args: argparse.Namespace, paths: DataPaths) -> int:
+    _require(paths)
+    fetch_distractors(paths, PoliteClient(cache_dir=paths.cache, min_interval=args.min_interval), n=args.n)
+    return 0
+
+
 def cmd_eval_match(args: argparse.Namespace, paths: DataPaths) -> int:
     _require(paths)
-    report = evaluate(load_jsonl(paths.wikidata), load_jsonl(paths.ulan), bootstrap=args.bootstrap, log=print)
+    wikidata_records, pool = load_jsonl(paths.wikidata), load_jsonl(paths.ulan)
+    distractors = load_jsonl(paths.distractors) if paths.distractors.exists() and not args.no_distractors else []
+    report = evaluate(wikidata_records, pool, distractors=distractors, bootstrap=args.bootstrap, log=print)
     _write_json(report["model"], paths.model)
     _write_json(report, args.out)
+    sizes = report["sizes"]
+    print(f"test: {sizes['gold_test']} gold links, {sizes['distractors_test']} ULAN-only distractors")
     for name, result in report["systems"].items():
         t = result["test"]
         ci = result["test_ci95"]["f1"]
         print(
-            f"{name:22s} P={t['precision']:.3f} R={t['recall']:.3f} F1={t['f1']:.3f} (95% CI {ci[0]:.3f}-{ci[1]:.3f})"
+            f"{name:22s} P={t['precision']:.3f} R={t['recall']:.3f} F1={t['f1']:.3f} "
+            f"(95% CI {ci[0]:.3f}-{ci[1]:.3f}) FP on distractors={t['fp_on_distractors']}"
         )
     print(f"blocking recall (test): {report['blocking_recall_test']:.3f}; report: {args.out}; model: {paths.model}")
     return 0
@@ -118,21 +134,42 @@ def cmd_graph(args: argparse.Namespace, paths: DataPaths) -> int:
 def cmd_eval_affinity(args: argparse.Namespace, paths: DataPaths) -> int:
     _require(paths)
     profile = EditorialProfile.load(args.profile)
+    wikidata_records, pool = load_jsonl(paths.wikidata), load_jsonl(paths.ulan)
     report: dict[str, Any] = {
         "profile": profile.name,
-        "cross_source": evaluate_cross_source(profile, load_jsonl(paths.wikidata), load_jsonl(paths.ulan)),
+        "cross_source": evaluate_cross_source(profile, wikidata_records, pool),
     }
+    multi = evaluate_cross_source_briefs(wikidata_records, pool)
     references = evaluate_references(profile, load_profiles(paths)) if profile.reference_artists else None
     if references is not None:
         report["references"] = references
+    report["cross_source_briefs"] = multi
     _write_json(report, args.out)
     for label, part in report.items():
+        if label == "cross_source_briefs":
+            continue
         if not isinstance(part, dict):
             continue
         print(f"[{label}] n={part['n']} positives={part['positives']}")
         for system in ("affinity", "baseline_popularity", "baseline_random_mean_of_20"):
             m = part[system]
             print(f"  {system:28s} AUC={m['auc']:.3f} AP={m['average_precision']:.3f} P@50={m['precision_at_50']:.3f}")
+    print(f"[cross_source_briefs] {len(multi['briefs'])} briefs, {multi['total_positives']} positives in total; macro:")
+    for system, m in multi["macro"].items():
+        print(f"  {system:28s} AUC={m['auc']:.3f} AP={m['average_precision']:.3f} P@50={m['precision_at_50']:.3f}")
+    print(f"report: {args.out}")
+    return 0
+
+
+def cmd_eval_theme(args: argparse.Namespace, paths: DataPaths) -> int:
+    client = PoliteClient(cache_dir=paths.cache)
+    texts, genres_of, popularity, descriptions = collect_theme_data(client)
+    embedder = OllamaEmbedder(url=args.ollama_url, model=args.embed_model, cache_dir=paths.embeddings)
+    report = evaluate_themes(texts, genres_of, popularity, descriptions, embedder)
+    _write_json(report, args.out)
+    print(f"population: {report['population']} artists; genres evaluated: {len(report['genres'])}")
+    for name, m in sorted(report["macro"].items(), key=lambda kv: -kv[1]["auc"]):
+        print(f"  {name:20s} macro AUC={m['auc']:.3f} AP={m['average_precision']:.3f} P@10={m['precision_at_10']:.3f}")
     print(f"report: {args.out}")
     return 0
 
@@ -147,8 +184,31 @@ def cmd_queue(args: argparse.Namespace, paths: DataPaths) -> int:
 
 def cmd_opencall(args: argparse.Namespace, paths: DataPaths) -> int:
     text = read_brief(args.brief)
+    client = PoliteClient(cache_dir=paths.cache)
+    texts_fn = None if args.no_text else (lambda arts: collect_texts(client, [(a.id, a.description) for a in arts]))
+    similarity_fn, label = None, ""
+    if not args.no_embeddings:
+        embedder = OllamaEmbedder(url=args.ollama_url, model=args.embed_model, cache_dir=paths.embeddings)
+        try:
+            embedder.embed(["search_query: ping"])
+        except EmbeddingError as error:
+            print(f"warning: {error}; continuing with theme keywords only (start Ollama or pass --no-embeddings)")
+        else:
+            label = f"{args.embed_model} (Ollama, local), best sentence vs brief theme"
+
+            def similarity_fn(query: str, bodies: Mapping[str, str]) -> dict[str, tuple[float, str]]:
+                sims = brief_similarities(embedder, query, bodies)
+                return {key: (s.score, s.snippet) for key, s in sims.items()}
+
     json_path, md_path, queue = run_opencall(
-        text, load_profiles(paths), args.out_dir or paths.out / "opencall", limit=args.limit
+        text,
+        load_profiles(paths),
+        args.out_dir or paths.out / "opencall",
+        limit=args.limit,
+        shortlist_size=args.shortlist,
+        texts=texts_fn,
+        similarity=similarity_fn,
+        similarity_label=label,
     )
     brief = queue["brief"]
     print(
@@ -157,7 +217,9 @@ def cmd_opencall(args: argparse.Namespace, paths: DataPaths) -> int:
     )
     for rank, item in enumerate(queue["items"][:10], 1):
         print(f"{rank:2d}. {item['score']:.2f}  {item['name']}  — {'; '.join(item['reasons'][:3])}")
-    print(f"{len(queue['items'])} candidates -> {json_path} and {md_path} (nothing was sent anywhere)")
+    flagged = sum(1 for i in queue["items"] if i["warnings"])
+    print(f"{len(queue['items'])} candidates ({flagged} with dates to check) -> {json_path} and {md_path}")
+    print("nothing was sent anywhere")
     return 0
 
 
@@ -179,9 +241,15 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("--refresh", action="store_true", help="re-download Wikidata even if present")
     fetch.set_defaults(func=cmd_fetch)
 
+    fd = sub.add_parser("fetch-distractors", help="download ULAN-only records (namesakes, related people)")
+    fd.add_argument("--n", type=int, default=600)
+    fd.add_argument("--min-interval", type=float, default=1.0)
+    fd.set_defaults(func=cmd_fetch_distractors)
+
     ev = sub.add_parser("eval-match", help="evaluate identity resolution on the held-out split")
     ev.add_argument("--out", type=Path, default=Path("eval/opendata/match_results.json"))
     ev.add_argument("--bootstrap", type=int, default=500)
+    ev.add_argument("--no-distractors", action="store_true", help="ignore data/raw/ulan_distractors.jsonl")
     ev.set_defaults(func=cmd_eval_match)
 
     sub.add_parser("match", help="link records and write merged profiles").set_defaults(func=cmd_match)
@@ -191,6 +259,12 @@ def build_parser() -> argparse.ArgumentParser:
     ea.add_argument("--profile", type=Path, default=DEFAULT_PROFILE)
     ea.add_argument("--out", type=Path, default=Path("eval/opendata/affinity_results.json"))
     ea.set_defaults(func=cmd_eval_affinity)
+
+    et = sub.add_parser("eval-theme", help="theme ranking vs keyword/popularity baselines (needs Ollama)")
+    et.add_argument("--out", type=Path, default=Path("eval/opendata/theme_results.json"))
+    et.add_argument("--ollama-url", default="http://localhost:11434")
+    et.add_argument("--embed-model", default="nomic-embed-text")
+    et.set_defaults(func=cmd_eval_theme)
 
     for name, func in (("queue", cmd_queue), ("all", cmd_all)):
         q = sub.add_parser(name, help="write the review queue JSON" if name == "queue" else "match + graph + queue")
@@ -202,6 +276,11 @@ def build_parser() -> argparse.ArgumentParser:
     oc.add_argument("--brief", required=True, help="path to a .md/.txt brief, or the brief text itself")
     oc.add_argument("--limit", type=int, default=50)
     oc.add_argument("--out-dir", type=Path, default=None, help="default: <data-dir>/out/opencall")
+    oc.add_argument("--shortlist", type=int, default=150, help="candidates that get long text and embeddings")
+    oc.add_argument("--no-text", action="store_true", help="skip Wikipedia leads (descriptions only)")
+    oc.add_argument("--no-embeddings", action="store_true", help="theme by keywords only (no Ollama)")
+    oc.add_argument("--ollama-url", default="http://localhost:11434")
+    oc.add_argument("--embed-model", default="nomic-embed-text")
     oc.set_defaults(func=cmd_opencall)
     return parser
 

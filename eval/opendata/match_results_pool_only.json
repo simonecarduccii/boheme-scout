@@ -1,0 +1,127 @@
+{
+  "blocking_recall_test": 0.9990224828934506,
+  "distractors": "ULAN-only records: namesakes and same-surname people linked to out-of-scope Wikidata items, plus people related to pool artists; every link to one is a false positive",
+  "gold": "Wikidata P245 (ULAN id) links; P245 hidden from the matcher",
+  "model": {
+    "bias": -1.7705006935780059,
+    "features": [
+      "name_sim",
+      "name_exact",
+      "pref_exact",
+      "birth_equal",
+      "birth_close",
+      "birth_conflict",
+      "birth_missing",
+      "death_conflict",
+      "nationality_match",
+      "nationality_conflict",
+      "birthplace_match",
+      "role_overlap"
+    ],
+    "threshold": 0.35,
+    "weights": [
+      -0.03015664359506248,
+      2.726275605245822,
+      2.3528324683031077,
+      1.115034542584855,
+      -0.6849006392511916,
+      -2.021070403578185,
+      0.0,
+      -0.0055039995527687595,
+      0.7728833344903824,
+      -1.0025348155281362,
+      0.5563259216046291,
+      0.7160878340798961
+    ]
+  },
+  "protocol": "dev/test split by hash of ULAN id; fit and threshold on dev only; test held out",
+  "sizes": {
+    "candidate_pairs_test": 84862,
+    "distractors_dev": 0,
+    "distractors_test": 0,
+    "gold_dev": 976,
+    "gold_test": 1023,
+    "ulan_dev": 976,
+    "ulan_test": 1023,
+    "wikidata_records": 158576
+  },
+  "systems": {
+    "baseline_exact_name": {
+      "test": {
+        "f1": 0.9587270014917952,
+        "fn": 59,
+        "fp": 24,
+        "fp_on_distractors": 0,
+        "precision": 0.9757085020242915,
+        "recall": 0.9423264907135875,
+        "tp": 964
+      },
+      "test_ci95": {
+        "f1": [
+          0.9496761335326358,
+          0.967196819085487
+        ],
+        "precision": [
+          0.9667003027245207,
+          0.9848331648129424
+        ],
+        "recall": [
+          0.927663734115347,
+          0.9550342130987293
+        ]
+      }
+    },
+    "learned_full": {
+      "dev_f1": 0.9953727506426735,
+      "test": {
+        "f1": 0.9941291585127201,
+        "fn": 7,
+        "fp": 5,
+        "fp_on_distractors": 0,
+        "precision": 0.9951028403525954,
+        "recall": 0.9931573802541545,
+        "tp": 1016
+      },
+      "test_ci95": {
+        "f1": [
+          0.9897209985315712,
+          0.9980449657869013
+        ],
+        "precision": [
+          0.9911764705882353,
+          0.9990196078431373
+        ],
+        "recall": [
+          0.9882697947214076,
+          0.9970674486803519
+        ]
+      }
+    },
+    "learned_name_only": {
+      "dev_f1": 0.9855222337125129,
+      "test": {
+        "f1": 0.9852507374631269,
+        "fn": 21,
+        "fp": 9,
+        "fp_on_distractors": 0,
+        "precision": 0.9910979228486647,
+        "recall": 0.9794721407624634,
+        "tp": 1002
+      },
+      "test_ci95": {
+        "f1": [
+          0.9783037475345167,
+          0.9916625796959293
+        ],
+        "precision": [
+          0.9851632047477745,
+          0.9960474308300395
+        ],
+        "recall": [
+          0.9696969696969697,
+          0.9882697947214076
+        ]
+      }
+    }
+  }
+}

@@ -25,14 +25,19 @@ bench-offline:
 	$(PYTHON) -m bench --offline-only
 
 # --- open-data scouting (Wikidata via QLever + Getty ULAN); downloads go to data/ (git-ignored) ---
-.PHONY: data opendata-eval opendata opencall
+.PHONY: data distractors opendata-eval opendata opencall
 
 data:
 	$(PYTHON) -m agent.opendata fetch
 
+distractors:
+	$(PYTHON) -m agent.opendata fetch-distractors
+
 opendata-eval:
+	$(PYTHON) -m agent.opendata eval-match --no-distractors --out eval/opendata/match_results_pool_only.json
 	$(PYTHON) -m agent.opendata eval-match
 	$(PYTHON) -m agent.opendata eval-affinity
+	$(PYTHON) -m agent.opendata eval-theme
 
 opendata:
 	$(PYTHON) -m agent.opendata all
