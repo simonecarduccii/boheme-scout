@@ -1,0 +1,29 @@
+{
+  "cross_source": {
+    "affinity": {
+      "auc": 0.9686188077246012,
+      "average_precision": 0.5297354722252443,
+      "precision_at_10": 0.7,
+      "precision_at_100": 0.12,
+      "precision_at_50": 0.2
+    },
+    "baseline_popularity": {
+      "auc": 0.3195843828715365,
+      "average_precision": 0.023071635310761618,
+      "precision_at_10": 0.0,
+      "precision_at_100": 0.01,
+      "precision_at_50": 0.0
+    },
+    "baseline_random_mean_of_20": {
+      "auc": 0.4759865659109992,
+      "average_precision": 0.035488588255036264,
+      "precision_at_10": 0.02,
+      "precision_at_100": 0.023,
+      "precision_at_50": 0.028999999999999998
+    },
+    "label": "cross_source proxy: ULAN record meets media + place + generation (test split only)",
+    "n": 409,
+    "positives": 12
+  },
+  "profile": "Example editorial line (illustrative, not Bohème's real profile)"
+}

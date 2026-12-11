@@ -5,15 +5,15 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "boheme-scout"
 version = "0.1.0"
-description = "Read-only, local-LLM browser agent that scouts emerging artists for an art magazine"
+description = "Read-only artist scouting for an art magazine: local-LLM browser agent plus open-data (Wikidata, Getty ULAN) pipeline"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Simone Carducci" }]
-dependencies = ["playwright>=1.40"]
+dependencies = ["playwright>=1.40", "networkx>=3.0"]
 
 [project.optional-dependencies]
-test = ["pytest>=7", "pytest-cov>=5"]
+test = ["pytest>=7", "pytest-cov>=5", "jsonschema>=4"]
 dev = ["boheme-scout[test]", "ruff>=0.6", "mypy>=1.10", "matplotlib>=3.8"]
 
 [project.scripts]
@@ -21,6 +21,9 @@ boheme-scout = "agent.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["agent*"]
+
+[tool.setuptools.package-data]
+"agent.opendata" = ["*.schema.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -57,5 +60,5 @@ warn_return_any = true
 no_implicit_optional = true
 
 [[tool.mypy.overrides]]
-module = ["matplotlib", "matplotlib.*"]
+module = ["matplotlib", "matplotlib.*", "networkx", "networkx.*", "jsonschema"]
 ignore_missing_imports = true

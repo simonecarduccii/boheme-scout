@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/simonecarduccii/boheme-scout/agent/opendata/review_queue.schema.json",
+  "title": "Bohème Scout review queue",
+  "description": "Candidates for human review. Stable within a schema_version: fields are only ever added, never renamed or removed.",
+  "type": "object",
+  "required": ["schema_version", "generated_at", "profile", "items"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "profile": {"type": "string", "description": "Name of the editorial profile used for scoring"},
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "sources", "score", "reasons", "status"],
+        "properties": {
+          "id": {"type": "string", "description": "Stable key, e.g. wikidata:Q123 or ulan:500123456"},
+          "name": {"type": "string"},
+          "sources": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["source", "id", "url"],
+              "properties": {
+                "source": {"enum": ["wikidata", "ulan"]},
+                "id": {"type": "string"},
+                "url": {"type": "string"}
+              }
+            }
+          },
+          "score": {"type": "number", "minimum": 0, "maximum": 1},
+          "reasons": {"type": "array", "items": {"type": "string"}},
+          "status": {"enum": ["pending", "approved", "rejected", "on_hold"]},
+          "components": {"type": "object", "additionalProperties": {"type": "number"}},
+          "popularity": {"type": "number", "minimum": 0, "maximum": 1},
+          "details": {"type": "object"}
+        }
+      }
+    }
+  }
+}

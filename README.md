@@ -143,7 +143,7 @@ cause and suggests `--offline`.
 
 ```sh
 make check                    # ruff check + ruff format --check + mypy + pytest (coverage gate 85%)
-pytest -m "not ollama"        # what CI runs: 90 tests, ~3 s, no network and no Ollama
+pytest -m "not ollama"        # what CI runs: 129 tests, ~7 s, no network and no Ollama
 pytest -m ollama              # live smoke test against a local Ollama (skipped if it is not running)
 ```
 
@@ -247,6 +247,148 @@ with a fixed seed. They depend on the model, the Ollama version and the hardware
 
 `python eval/run_eval.py` still works and runs the same benchmark with `--offline-only`.
 
+## Open-data scouting (Wikidata + Getty ULAN)
+
+`python -m agent.opendata` is a second, browser-free scouting path. It collects contemporary visual
+artists from open databases, works out which records describe the same person, enriches the profiles,
+builds a relationship graph, scores each artist against an editorial profile and writes a **review
+queue** JSON file for editors. It is read-only: no likes, follows or logins; it only sends
+GET requests and read-only SPARQL queries. Nothing is written to Notion or to the Bohème admin: the queue is a file.
+
+```sh
+make data            # python -m agent.opendata fetch: Wikidata + 2,000 ULAN records into data/ (~1.5 h, polite pace)
+make opendata-eval   # matching and affinity evaluations, held-out split, vs baselines
+make opendata        # match + graph + review queue -> data/out/
+```
+
+### Sources (public data only)
+
+| Source | What | Access | Licence |
+|---|---|---|---|
+| [Wikidata](https://www.wikidata.org) | humans with an occupation under *visual artist* (Q3391743), born 1960 or later: label, aliases, description, birth/death year, birthplace, citizenship (+ demonym), occupations, movement (P135), represented by (P1875), exhibition history (P608), member of (P463), student of (P1066), website (P856), ULAN id (P245), sitelinks | SPARQL on the [QLever](https://qlever.dev) mirror, `https://qlever.dev/api/wikidata` | CC0 |
+| [Getty ULAN](https://www.getty.edu/research/tools/vocabularies/ulan/) | names and variants, birth/death year, birthplace, nationality, roles, professional relations (collaborated with, member/founder of, student/teacher of) | one Linked Art JSON record per id, `https://vocab.getty.edu/ulan/<id>.json` | [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/): credit "Getty Union List of Artist Names®" |
+
+**Why QLever and not `query.wikidata.org`:** `query.wikidata.org/robots.txt` disallows `/sparql`,
+and `www.wikidata.org/robots.txt` disallows `/w/api.php`, so the tool does not call them. QLever (University of
+Freiburg) serves an up-to-date copy of Wikidata, and its robots.txt does not exclude the API. The Getty SPARQL
+endpoint has been retired; `vocab.getty.edu` has no robots.txt exclusions.
+
+**Politeness:** `agent/opendata/http.py` checks robots.txt (fetched with the tool's own User-Agent; if
+robots.txt cannot be reached, the host is refused). It waits at least 1 s between requests to a host, retries 429/5xx
+with exponential backoff (honouring `Retry-After`) and caches every response under `data/cache/`, so a re-run
+does not hit the sources again.
+
+**What is not kept:** ULAN family relations (parent, sibling, spouse; codes 15xx) and sex/gender are dropped
+when the record is parsed. No contact details are collected beyond an official website listed on Wikidata. No
+health data is collected. Downloaded data, derived files and outputs live in `data/`, which is git-ignored.
+The repo contains only code, a fictional test fixture, an *example* profile and aggregate metrics.
+
+### Pipeline
+
+| Step | Module | Output |
+|---|---|---|
+| collect | `wikidata.py`, `ulan.py`, `fetch.py` | `data/raw/wikidata_artists.jsonl`, `data/raw/ulan_records.jsonl` |
+| identity resolution | `matching.py` | `data/derived/matches.json` (pair, score, reasons) |
+| enrichment | `merge.py` | `data/derived/artists_merged.jsonl`: one profile per artist, fields from all sources, birth/death conflicts flagged |
+| graph | `network.py` (networkx) | `data/out/graph.graphml` (Gephi, Cytoscape), `data/out/graph.json` (node-link), `graph_summary.json` |
+| affinity | `affinity.py` | score in [0, 1], per-component values and readable reasons |
+| review queue | `review.py` | `data/out/review_queue.json`, schema in `agent/opendata/review_queue.schema.json` |
+
+**Identity resolution.** Names are normalised: accents, punctuation and qualifiers in parentheses are removed, and
+"Surname, Given" is turned around. Blocking keeps pairs that share a first or last name token and reach a name
+similarity of at least 0.6. Each pair gets 12 features: best name similarity over all variants, exact
+variant/preferred-name match, birth year equal / ±1 / conflicting / missing, conflicting death year,
+nationality match or conflict, same birthplace, and role overlap. A logistic regression with class balancing
+scores the pairs, and a greedy one-to-one assignment keeps the pairs above a threshold. Each match records its
+reasons ("same name", "same birth year", "different nationality"…). In production a shared external id (Wikidata P245 = ULAN id) links
+two records outright; the evaluation switches this off, because P245 is the gold.
+
+**Graph.** Node types: `artist`, `gallery`, `exhibition`, `movement`, `group`, `person`. Edge kinds:
+`represented_by`, `exhibited_at`, `movement`, `member_of`, `student_of`, `teacher_of`,
+`collaborated_with`, `influenced`. There is also a derived `co_exhibited` edge between artists who appear
+in the same exhibition. A relation that points to another known artist, through any of that artist's source
+ids, becomes an artist–artist edge. Artists with no relation are left out of the export.
+
+**Affinity profile.** The profile is a JSON file. [`profiles/example.json`](profiles/example.json) is
+illustrative. The real Bohème profile should be saved as `profiles/<name>.local.json` (git-ignored) and passed with
+`--profile`. The score is the weighted mean of `media` (roles, or the description at a lower weight), `place`
+(citizenship, nationality, birthplace, description), `generation` (birth-year range with a linear fade outside it) and
+`network` (a gallery, exhibition or group whose name matches profile keywords). Deceased artists are excluded. Every
+contributing component adds one reason, for example `works in photography (role: photographer)`,
+`citizenship: Italy (Italy)`, `born 1986, within the profile's generation`, `represented by …`.
+
+**Review queue (schema 1.0).** The schema is stable: fields may be added, but never renamed or removed. Each item has
+`id` (`wikidata:Q…` / `ulan:…`), `name`, `sources` (`[{source, id, url}]`), `score`, `reasons`, `status`
+(`pending` · `approved` · `rejected` · `on_hold`), plus `components`, `popularity` and `details` (birth year,
+countries, occupations, website, match score and reasons, conflicts). Items are sorted by score, then by popularity.
+The file is ready to import into Notion or the admin.
+
+### Evaluation (held-out data, against baselines)
+
+Run on 2026-12-11. Data: 158,576 Wikidata artists; 799 ULAN records, a deterministic hash sample of the 6,235 ULAN
+ids that Wikidata links to. This is the first 800 of the planned 2,000; `make data` downloads the rest. The
+committed reports, which contain aggregate numbers only, are
+[`eval/opendata/match_results.json`](eval/opendata/match_results.json) and
+[`eval/opendata/affinity_results.json`](eval/opendata/affinity_results.json).
+
+**Identity resolution. Gold: the real Wikidata→ULAN links (P245), with a held-out sample.** ULAN records are
+split 50/50 by a hash of their id. The logistic weights and the threshold are fitted on **dev only**
+(390 ULAN records). The numbers below come from **test** (409 ULAN records, 409 gold links), matched against all
+158,576 Wikidata records, with P245 hidden from the matcher. Every pool record was reached through a P245
+link, so every predicted pair can be checked.
+
+| System (test split) | Precision | Recall | F1 (95% bootstrap CI) |
+|---|---|---|---|
+| Baseline: same normalised name | 0.970 | 0.941 | 0.955 (0.939–0.969) |
+| Learned, name features only (ablation) | 0.988 | 0.973 | 0.980 (0.967–0.991) |
+| **Learned, all features** | **0.990** | **0.990** | **0.990 (0.980–1.000)** |
+
+Blocking recall on test is 0.998. On the same 409 records the full matcher removes about four fifths of the
+baseline's errors: 8 errors against 36 (4 FP + 4 FN vs 12 FP + 24 FN). The baseline loses recall on name variants
+and spelling differences, and loses precision on homonyms. Birth year and nationality are what fix the homonyms.
+
+**Affinity vs popularity (held-out labels).** The repo has no editorial picks yet, so the check uses a
+*cross-source proxy*. On the 409 test-split artists, the scorer sees only the Wikidata record. The label comes
+from the independent Getty ULAN record of the same person: ULAN must place the artist in the profile's media, place
+and generation (example profile, 12 positives). The scorer is configured by hand and was never fitted on these labels.
+
+| Ranking | AUC | Average precision | P@50 |
+|---|---|---|---|
+| Random (mean of 20) | 0.476 | 0.035 | 0.029 |
+| Baseline: popularity (Wikidata sitelinks) | 0.320 | 0.023 | 0.000 |
+| **Affinity (example profile)** | **0.969** | **0.530** | **0.200** |
+
+Popularity ranks *worse* than random, because well-known artists are mostly older and not emerging. Only 12 positives
+means wide margins of error, so treat these numbers as a sanity check, not a measure of editorial taste. Once a real
+profile lists `reference_artists` (editors' past picks, kept out of the repo), `eval-affinity` also reports
+how well affinity recovers them. It uses the same metrics and baselines, and the scorer is never fitted on them.
+
+Re-run everything:
+
+```sh
+python -m agent.opendata fetch --ulan-sample 800   # or 2000 (default); cached responses are reused
+python -m agent.opendata eval-match                # -> eval/opendata/match_results.json, model fitted on dev
+python -m agent.opendata eval-affinity --profile profiles/example.json
+python -m agent.opendata all --profile profiles/example.json   # matches, graph, review queue in data/out/
+```
+
+On this data, `all` produces a graph with 13,600 nodes and 11,755 edges: 8,899 artists with at least one relation,
+314 galleries, 251 exhibitions, 246 movements and 2,869 groups. It also writes a review queue with the top 200 candidates.
+
+### Limits of this step
+
+- The ULAN pool contains only artists that Wikidata already links to. Precision is therefore tested against
+  Wikidata homonyms, but not against ULAN-only people. ULAN does not publish a list of its artists, and its SPARQL
+  endpoint is retired.
+- The Wikidata scope ("visual artist" subclasses) also covers film directors and comics artists. Affinity
+  ranks them down, but they stay in the graph.
+- Wikidata has few gallery and exhibition links for living artists (P1875: 2,150, P608: 285), so the graph is
+  sparse. Artists' websites (the browser agent) and exhibition pages are the natural next sources.
+- The affinity check is a proxy until editors provide reference picks. "Fit" is not artistic merit:
+  an editor decides.
+- Optional local embeddings (Ollama `nomic-embed-text`) for matching descriptions to the profile statement are not
+  wired in yet.
+
 ## Ethics and limits
 
 - **Read-only by construction.** There is no code path that types, submits, logs in, likes, follows,
@@ -281,6 +423,11 @@ Known technical limits:
 agent/            observe · query · extract · cards · policy · actions · pacing · judge · loop · graph
 agent/export/     formats.py (JSON/CSV/graph/run folder) · notion.py (Notion rows, offline)
 agent/cli.py      python -m agent / boheme-scout
+agent/opendata/   python -m agent.opendata: http (robots, pacing, cache) · wikidata · ulan · matching · merge ·
+                  network · affinity · review (+ review_queue.schema.json) · eval_match · eval_affinity · cli
+profiles/         example.json (illustrative editorial profile; real ones are *.local.json, git-ignored)
+eval/opendata/    match_results.json · affinity_results.json (aggregate metrics only)
+data/             downloads, cache, derived files and outputs (git-ignored; python -m agent.opendata fetch re-creates it)
 eval/             tasks.json (goals + expected artists) · run_eval.py (compat wrapper)
 bench/            python -m bench: runner.py · chart.py · results.json · results_before.json
 docs/             benchmark.png

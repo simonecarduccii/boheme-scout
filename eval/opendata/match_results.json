@@ -1,0 +1,121 @@
+{
+  "blocking_recall_test": 0.9975550122249389,
+  "gold": "Wikidata P245 (ULAN id) links; P245 hidden from the matcher",
+  "model": {
+    "bias": -1.7731414416376308,
+    "features": [
+      "name_sim",
+      "name_exact",
+      "pref_exact",
+      "birth_equal",
+      "birth_close",
+      "birth_conflict",
+      "birth_missing",
+      "death_conflict",
+      "nationality_match",
+      "nationality_conflict",
+      "birthplace_match",
+      "role_overlap"
+    ],
+    "threshold": 0.2,
+    "weights": [
+      -0.0071439763913823465,
+      2.7037420010762787,
+      2.3194530940420073,
+      0.9856937706161598,
+      -0.6894819920853892,
+      -1.889437086120587,
+      0.0,
+      -0.0026762115096719235,
+      0.7947651279289127,
+      -1.0869866669403299,
+      0.5653491153236565,
+      0.8066208934893841
+    ]
+  },
+  "protocol": "dev/test split by hash of ULAN id; fit and threshold on dev only; test held out",
+  "sizes": {
+    "candidate_pairs_test": 34137,
+    "gold_dev": 390,
+    "gold_test": 409,
+    "ulan_dev": 390,
+    "ulan_test": 409,
+    "wikidata_records": 158576
+  },
+  "systems": {
+    "baseline_exact_name": {
+      "test": {
+        "f1": 0.955334987593052,
+        "fn": 24,
+        "fp": 12,
+        "precision": 0.9697732997481109,
+        "recall": 0.941320293398533,
+        "tp": 385
+      },
+      "test_ci95": {
+        "f1": [
+          0.9392812887236679,
+          0.968944099378882
+        ],
+        "precision": [
+          0.9529702970297029,
+          0.9848484848484849
+        ],
+        "recall": [
+          0.9144254278728606,
+          0.9633251833740831
+        ]
+      }
+    },
+    "learned_full": {
+      "dev_f1": 0.9948453608247423,
+      "test": {
+        "f1": 0.9902200488997555,
+        "fn": 4,
+        "fp": 4,
+        "precision": 0.9902200488997555,
+        "recall": 0.9902200488997555,
+        "tp": 405
+      },
+      "test_ci95": {
+        "f1": [
+          0.980440097799511,
+          1.0
+        ],
+        "precision": [
+          0.980440097799511,
+          1.0
+        ],
+        "recall": [
+          0.980440097799511,
+          1.0
+        ]
+      }
+    },
+    "learned_name_only": {
+      "dev_f1": 0.9844559585492229,
+      "test": {
+        "f1": 0.9802955665024631,
+        "fn": 11,
+        "fp": 5,
+        "precision": 0.9875930521091811,
+        "recall": 0.9731051344743277,
+        "tp": 398
+      },
+      "test_ci95": {
+        "f1": [
+          0.966789667896679,
+          0.991389913899139
+        ],
+        "precision": [
+          0.9752475247524752,
+          0.9975186104218362
+        ],
+        "recall": [
+          0.9559902200488998,
+          0.9877750611246944
+        ]
+      }
+    }
+  }
+}
