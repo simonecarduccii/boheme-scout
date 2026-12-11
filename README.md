@@ -143,7 +143,7 @@ cause and suggests `--offline`.
 
 ```sh
 make check                    # ruff check + ruff format --check + mypy + pytest (coverage gate 85%)
-pytest -m "not ollama"        # what CI runs: 154 tests, ~9 s, no network and no Ollama
+pytest -m "not ollama"        # what CI runs: 156 tests, ~9 s, no network and no Ollama
 pytest -m ollama              # live smoke test against a local Ollama (skipped if it is not running)
 ```
 
@@ -265,6 +265,8 @@ make opencall        # example brief -> data/out/opencall/<date>-<title>/review_
 
 ### Daily use: one open call in, one review queue out
 
+First try on a Mac, in Italian, on a real call (GFI #14, Premio Luigi Ghirri 2027): [`docs/PROVA.md`](docs/PROVA.md). `make prova` does the setup (venv, Ollama and `nomic-embed-text`, first data download) and writes the queue.
+
 ```sh
 python -m agent.opendata opencall --brief briefs/example_open_call.md     # a .md/.txt file...
 python -m agent.opendata opencall --brief "Fotografia e video, artiste/i in Italia, under 35"   # ...or plain text
@@ -299,7 +301,8 @@ tolerance on age. Ineligible artists never reach the queue.
 - plausibility (at least 14 years old).
 
 Inconsistencies are listed in `warnings` and shown as ⚠ in the Markdown. An age-restricted call needs a human
-check before contact. Real cases found this way include a Wikidata birth year of 1992 for an artist whose debut was in 2000
+check before contact, so in that case flagged candidates are moved to the end of the queue. A known birth year outside
+the call's range is excluded; the soft margin applies only to the ranking. Real cases found this way include a Wikidata birth year of 1992 for an artist whose debut was in 2000
 and whose article says 1962, and a birth year of 2000 for a photographer active since 1980.
 
 Output, in `data/out/opencall/<date>-<title>/`:
@@ -507,7 +510,7 @@ agent/cli.py      python -m agent / boheme-scout
 agent/opendata/   python -m agent.opendata: http (robots, pacing, cache) · wikidata · ulan · wikitext · matching · merge ·
                   network · affinity · brief · opencall · datecheck · embeddings · review (+ schema) ·
                   eval_match · eval_affinity · eval_theme · cli
-briefs/           example_open_call.md (fictional, realistic open-call brief)
+briefs/           example_open_call.md (fictional, realistic open-call brief); gfi_2027_reti_networks.md (real public call, summarised, with link)
 profiles/         example.json (illustrative editorial profile; real ones are *.local.json, git-ignored)
 eval/opendata/    match_results(_pool_only).json · affinity_results.json · theme_results.json (aggregate metrics only)
 data/             downloads, cache, derived files and outputs (git-ignored; python -m agent.opendata fetch re-creates it)

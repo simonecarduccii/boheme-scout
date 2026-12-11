@@ -93,7 +93,9 @@ def render_markdown(queue: dict[str, Any], summary: BriefSummary) -> str:
     flagged = sum(1 for i in queue["items"] if i.get("warnings_it"))
     lines += ["", "## Candidature", ""]
     if flagged:
-        lines += [f"⚠ {flagged} candidature hanno date da verificare (segnalate sotto).", ""]
+        age_limit = summary.born_from or summary.born_to
+        where = "in fondo alla coda, perché il bando ha un limite d'età" if age_limit else "sotto"
+        lines += [f"⚠ {flagged} candidature hanno date da verificare ({where}).", ""]
     if not queue["items"]:
         lines.append(
             "Nessuna candidatura raggiunge il punteggio minimo: allargare il bando (area, età) o scaricare più dati."
@@ -122,12 +124,21 @@ def render_markdown(queue: dict[str, Any], summary: BriefSummary) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def eligible(profile: EditorialProfile, components: Mapping[str, float]) -> bool:
-    """Open calls state requirements: discipline, place and age set in the brief are hard filters."""
+def eligible(profile: EditorialProfile, components: Mapping[str, float], birth_year: int | None = None) -> bool:
+    """Open calls state requirements: discipline, place and age set in the brief are hard filters.
+
+    A known birth year must fall inside the call's range (no soft margin: a call for people born
+    after April 1991 excludes 1990); the year of the cutoff itself stays in, the day is not known.
+    """
     if profile.media and components["media"] <= 0:
         return False
     if profile.places and components["place"] <= 0:
         return False
+    if birth_year is not None:
+        if profile.born_from is not None and birth_year < profile.born_from:
+            return False
+        if profile.born_to is not None and birth_year > profile.born_to:
+            return False
     return not ((profile.born_from or profile.born_to) and components["generation"] <= 0)
 
 
@@ -137,7 +148,7 @@ def shortlist(profile: EditorialProfile, artists: Sequence[ArtistProfile], n: in
     scored = []
     for artist in artists:
         result = score_affinity(structural, artist)
-        if result.score > 0 and eligible(profile, result.components):
+        if result.score > 0 and eligible(profile, result.components, artist.birth_year):
             scored.append((result.score, artist.popularity, artist.id, artist))
     scored.sort(key=lambda s: (-s[0], -s[1], s[2]))
     return [s[3] for s in scored[:n]]
@@ -183,6 +194,9 @@ def run_opencall(
         themes=themes,
         warnings=warnings,
     )
+    if profile.born_from or profile.born_to:
+        # eligibility hangs on the birth year: doubtful dates go after the clean ones, still visible
+        queue["items"].sort(key=lambda item: bool(item.get("warnings")))
     for item in queue["items"]:
         text = long_texts.get(item["id"])
         if text is not None and text.url:

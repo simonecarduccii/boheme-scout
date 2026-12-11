@@ -187,7 +187,8 @@ def _age(text: str, today: date) -> tuple[int | None, int | None, str]:
         if match:
             age = int(match.group(1))
             return year - age, None, f"up to {age} years old"
-    match = re.search(r"(?:nat[ieoa]|born)\s+(?:dopo il|dal|nel o dopo il|after|from|in or after|since)\s+(\d{4})", low)
+    born_after = r"(?:nat[ieoa]|born)\s+(?:dopo il|dal|nel o dopo il|after|from|in or after|since)\s+"
+    match = re.search(born_after + r"(?:\d{1,2}\s+[a-z]+\s+)?(\d{4})", low)  # "dopo il 22 aprile 1991"
     if match:
         return int(match.group(1)), None, f"born from {match.group(1)}"
     if re.search(r"mid[- ]career|metà carriera|carriera avviata|established", low):

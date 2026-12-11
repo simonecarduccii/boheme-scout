@@ -12,7 +12,7 @@ import pytest
 from agent.opendata.brief import parse_brief, read_brief
 from agent.opendata.cli import main
 from agent.opendata.merge import ArtistProfile
-from agent.opendata.opencall import render_markdown, run_opencall, slugify
+from agent.opendata.opencall import eligible, render_markdown, run_opencall, slugify
 from agent.opendata.paths import DataPaths
 from agent.opendata.records import ArtistRecord, Relation, save_jsonl
 from agent.opendata.review import SCHEMA_PATH, validate_queue
@@ -64,6 +64,7 @@ def test_example_brief_is_read_field_by_field() -> None:
             None,
             "born from 1995",
         ),
+        ("Fotografia; nate e nati dopo il 22 aprile 1991", ["photography"], [], 1991, None, "born from 1991"),
         ("Open to anyone, any medium. Max 10 images.", [], [], None, None, ""),
         ("Artiste italiane ed europee, età massima 40 anni", [], ["Italy", "Europe"], 1986, None, "up to 40 years old"),
     ],
@@ -114,9 +115,10 @@ def test_run_opencall_ranks_and_writes_json_and_markdown(tmp_path: Path) -> None
     )  # fmt: skip
     assert json_path.parent.name == "2026-12-11-soglie-abitare-il-margine"
     names = [i["name"] for i in queue["items"]]
-    assert names[:2] == ["Bea Text", "Ada Fit"] and names[-1] == "Cleo Plain"
+    # Bea scores highest, but her birth year is doubtful and the call has an age limit: she goes last
+    assert names == ["Ada Fit", "Cleo Plain", "Bea Text"] and queue["items"][2]["score"] > queue["items"][0]["score"]
     assert not {"Old Photographer", "Foreign Photographer", "Dead Photographer"} & set(names)  # hard filters
-    bea, ada, cleo = queue["items"]
+    ada, cleo, bea = queue["items"]
     assert any(r.startswith("theme 'border'") for r in bea["reasons"])
     assert any("similarity 0.90" in r for r in bea["reasons"]) and any("affinità 0,90" in r for r in bea["reasons_it"])
     assert bea["warnings"] and "1962" in bea["warnings"][0] and bea["details"]["text_url"].endswith("Bea_Text")
@@ -127,7 +129,8 @@ def test_run_opencall_ranks_and_writes_json_and_markdown(tmp_path: Path) -> None
     assert validate_queue(saved) == [] and saved["brief"]["born_from"] == 1991
     md = md_path.read_text()
     assert md.startswith("# Coda di revisione: Soglie") and "## Come è stato letto il bando" in md
-    assert "### 1. Bea Text — 0," in md and "⚠ date da verificare" in md and "**Da verificare:**" in md
+    assert "### 3. Bea Text — 0," in md and "⚠ date da verificare" in md and "**Da verificare:**" in md
+    assert "in fondo alla coda" in md
     assert "[wikidata Q1](https://www.wikidata.org/wiki/Q1)" in md and "[Wikipedia (en)](https://en.wikipedia.org" in md
     assert "Sito: https://ada.example" in md and "test-embeddings" in md and "nate/i dal 1991 in poi" in md
     assert "fotografia, video e immagine in movimento, installazione" in md and "fino a 35 anni" in md
@@ -173,3 +176,11 @@ def test_cli_opencall(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     out = capsys.readouterr().out
     assert "disciplines=['photography']" in out and "nothing was sent anywhere" in out
     assert list((paths.out / "opencall").glob("*/review_queue.md"))
+
+
+def test_age_limit_is_strict_on_known_birth_years() -> None:
+    profile, _ = parse_brief("Fotografia; nate e nati dopo il 22 aprile 1991", today=TODAY)
+    components = {"media": 1.0, "place": 0.0, "generation": 0.6, "network": 0.0, "theme": 0.0}
+    assert eligible(profile, components, 1991) and eligible(profile, components, 2001)
+    assert not eligible(profile, components, 1990)  # the soft margin is for ranking, not for eligibility
+    assert eligible(profile, components, None)
