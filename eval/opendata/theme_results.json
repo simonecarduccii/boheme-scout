@@ -1,0 +1,328 @@
+{
+  "genres": {
+    "abstract art": {
+      "baseline_keywords": {
+        "auc": 0.7005551700208189,
+        "average_precision": 0.3260546161694781,
+        "precision_at_10": 0.5
+      },
+      "baseline_popularity": {
+        "auc": 0.672883414295628,
+        "average_precision": 0.13323039485275745,
+        "precision_at_10": 0.1
+      },
+      "baseline_random": {
+        "auc": 0.5418112421929215,
+        "average_precision": 0.08706972897758172,
+        "precision_at_10": 0.0
+      },
+      "combined_opencall": {
+        "auc": 0.7744621790423317,
+        "average_precision": 0.24276394813865468,
+        "precision_at_10": 0.3
+      },
+      "embeddings": {
+        "auc": 0.7408049965301874,
+        "average_precision": 0.20189478414930864,
+        "precision_at_10": 0.3
+      },
+      "keywords": [
+        "abstract art",
+        "abstract"
+      ],
+      "positives": 22,
+      "query": "abstract art: art with a degree of independence from visual references in the world"
+    },
+    "comic": {
+      "baseline_keywords": {
+        "auc": 0.9519589552238806,
+        "average_precision": 0.5755422892702072,
+        "precision_at_10": 0.5
+      },
+      "baseline_popularity": {
+        "auc": 0.7783348880597015,
+        "average_precision": 0.14312673821820365,
+        "precision_at_10": 0.1
+      },
+      "baseline_random": {
+        "auc": 0.36357276119402987,
+        "average_precision": 0.04457165757196558,
+        "precision_at_10": 0.0
+      },
+      "combined_opencall": {
+        "auc": 0.9067164179104478,
+        "average_precision": 0.36970876349079324,
+        "precision_at_10": 0.5
+      },
+      "embeddings": {
+        "auc": 0.8267257462686567,
+        "average_precision": 0.33274819354682683,
+        "precision_at_10": 0.5
+      },
+      "keywords": [
+        "comic"
+      ],
+      "positives": 16,
+      "query": "comic: creative work in which images and text convey information such as narratives"
+    },
+    "documentary film": {
+      "baseline_keywords": {
+        "auc": 0.9115054931787999,
+        "average_precision": 0.6245658032800838,
+        "precision_at_10": 0.5
+      },
+      "baseline_popularity": {
+        "auc": 0.6013521670892189,
+        "average_precision": 0.14206861445487132,
+        "precision_at_10": 0.1
+      },
+      "baseline_random": {
+        "auc": 0.3751056380538452,
+        "average_precision": 0.08880240260495009,
+        "precision_at_10": 0.0
+      },
+      "combined_opencall": {
+        "auc": 0.9734395750332006,
+        "average_precision": 0.7610175371695664,
+        "precision_at_10": 0.8
+      },
+      "embeddings": {
+        "auc": 0.9750090546903296,
+        "average_precision": 0.760869071617723,
+        "precision_at_10": 0.8
+      },
+      "keywords": [
+        "documentary film",
+        "documentary"
+      ],
+      "positives": 33,
+      "query": "documentary film: nonfictional motion picture"
+    },
+    "figurative art": {
+      "baseline_keywords": {
+        "auc": 0.5517365614641879,
+        "average_precision": 0.12920591772801146,
+        "precision_at_10": 0.1
+      },
+      "baseline_popularity": {
+        "auc": 0.7351923908344142,
+        "average_precision": 0.2509699958976277,
+        "precision_at_10": 0.3
+      },
+      "baseline_random": {
+        "auc": 0.49546044098573283,
+        "average_precision": 0.0939180026837317,
+        "precision_at_10": 0.0
+      },
+      "combined_opencall": {
+        "auc": 0.683888168323966,
+        "average_precision": 0.1435415483655533,
+        "precision_at_10": 0.2
+      },
+      "embeddings": {
+        "auc": 0.6705577172503242,
+        "average_precision": 0.13706733136412197,
+        "precision_at_10": 0.2
+      },
+      "keywords": [
+        "figurative art",
+        "figurative"
+      ],
+      "positives": 27,
+      "query": "figurative art: art that depicts real object sources"
+    },
+    "installation art": {
+      "baseline_keywords": {
+        "auc": 0.7808494208494209,
+        "average_precision": 0.3100284459836099,
+        "precision_at_10": 0.4
+      },
+      "baseline_popularity": {
+        "auc": 0.6226254826254827,
+        "average_precision": 0.14998954771571757,
+        "precision_at_10": 0.2
+      },
+      "baseline_random": {
+        "auc": 0.5181467181467182,
+        "average_precision": 0.10815232585680443,
+        "precision_at_10": 0.1
+      },
+      "combined_opencall": {
+        "auc": 0.8033976833976834,
+        "average_precision": 0.29655240531464383,
+        "precision_at_10": 0.2
+      },
+      "embeddings": {
+        "auc": 0.7504247104247104,
+        "average_precision": 0.23573068711172293,
+        "precision_at_10": 0.2
+      },
+      "keywords": [
+        "installation art",
+        "installation"
+      ],
+      "positives": 25,
+      "query": "installation art: art genre of (often large-scale) three-dimensional artworks in an space or environment"
+    },
+    "landscape painting": {
+      "baseline_keywords": {
+        "auc": 0.7921316964285714,
+        "average_precision": 0.47979049785129685,
+        "precision_at_10": 0.7
+      },
+      "baseline_popularity": {
+        "auc": 0.42173549107142855,
+        "average_precision": 0.09096739169669232,
+        "precision_at_10": 0.0
+      },
+      "baseline_random": {
+        "auc": 0.49930245535714285,
+        "average_precision": 0.10147203902972757,
+        "precision_at_10": 0.0
+      },
+      "combined_opencall": {
+        "auc": 0.8127790178571429,
+        "average_precision": 0.3983580992698161,
+        "precision_at_10": 0.7
+      },
+      "embeddings": {
+        "auc": 0.7717633928571429,
+        "average_precision": 0.3206130708088505,
+        "precision_at_10": 0.7
+      },
+      "keywords": [
+        "landscape painting",
+        "landscape"
+      ],
+      "positives": 28,
+      "query": "landscape painting: depiction of landscapes in painting"
+    },
+    "performance art": {
+      "baseline_keywords": {
+        "auc": 0.8614738805970149,
+        "average_precision": 0.3102695214987343,
+        "precision_at_10": 0.3
+      },
+      "baseline_popularity": {
+        "auc": 0.5636660447761194,
+        "average_precision": 0.08303959036378386,
+        "precision_at_10": 0.1
+      },
+      "baseline_random": {
+        "auc": 0.628964552238806,
+        "average_precision": 0.07977071494433595,
+        "precision_at_10": 0.0
+      },
+      "combined_opencall": {
+        "auc": 0.9028684701492538,
+        "average_precision": 0.4287989465996166,
+        "precision_at_10": 0.5
+      },
+      "embeddings": {
+        "auc": 0.8484141791044776,
+        "average_precision": 0.331964580705585,
+        "precision_at_10": 0.4
+      },
+      "keywords": [
+        "performance art",
+        "performance"
+      ],
+      "positives": 16,
+      "query": "performance art: art using the actions of an artist or other participants (not to be confused with performing arts)"
+    },
+    "portrait": {
+      "baseline_keywords": {
+        "auc": 0.8063844191011821,
+        "average_precision": 0.717295167487571,
+        "precision_at_10": 0.6
+      },
+      "baseline_popularity": {
+        "auc": 0.3305993855126803,
+        "average_precision": 0.2974929911308894,
+        "precision_at_10": 0.0
+      },
+      "baseline_random": {
+        "auc": 0.49237098370046345,
+        "average_precision": 0.3987498540540399,
+        "precision_at_10": 0.5
+      },
+      "combined_opencall": {
+        "auc": 0.8177368119564651,
+        "average_precision": 0.7248371076673281,
+        "precision_at_10": 0.6
+      },
+      "embeddings": {
+        "auc": 0.7537363953548925,
+        "average_precision": 0.6932528843366123,
+        "precision_at_10": 1.0
+      },
+      "keywords": [
+        "portrait"
+      ],
+      "positives": 111,
+      "query": "portrait: artistic representation of one or more persons"
+    },
+    "public art": {
+      "baseline_keywords": {
+        "auc": 0.5920216362407031,
+        "average_precision": 0.1538822226943915,
+        "precision_at_10": 0.2
+      },
+      "baseline_popularity": {
+        "auc": 0.4234617985125084,
+        "average_precision": 0.12129294050153183,
+        "precision_at_10": 0.2
+      },
+      "baseline_random": {
+        "auc": 0.4726166328600406,
+        "average_precision": 0.11226570386007992,
+        "precision_at_10": 0.2
+      },
+      "combined_opencall": {
+        "auc": 0.5839080459770115,
+        "average_precision": 0.17330001625625682,
+        "precision_at_10": 0.3
+      },
+      "embeddings": {
+        "auc": 0.5941852603110209,
+        "average_precision": 0.19683941957706422,
+        "precision_at_10": 0.3
+      },
+      "keywords": [
+        "public art",
+        "public"
+      ],
+      "positives": 29,
+      "query": "public art: genre of art that is created to be in a public space"
+    }
+  },
+  "macro": {
+    "baseline_keywords": {
+      "auc": 0.7720685814560644,
+      "average_precision": 0.40295938688482047,
+      "precision_at_10": 0.4222222222222222
+    },
+    "baseline_popularity": {
+      "auc": 0.5722056736419091,
+      "average_precision": 0.15690868942578612,
+      "precision_at_10": 0.12222222222222223
+    },
+    "baseline_random": {
+      "auc": 0.48748349163663346,
+      "average_precision": 0.1238636032870241,
+      "precision_at_10": 0.08888888888888889
+    },
+    "combined_opencall": {
+      "auc": 0.8065773744052781,
+      "average_precision": 0.39320870803024766,
+      "precision_at_10": 0.4555555555555555
+    },
+    "embeddings": {
+      "auc": 0.7701801614213046,
+      "average_precision": 0.3567755581353128,
+      "precision_at_10": 0.48888888888888893
+    }
+  },
+  "method": "* Population: in-scope artists (visual artists born >= 1960) with an English Wikipedia\n  article and at least one genre in :data:`GENRES` (a fixed list of visual-art genres\n  with enough artists; music and film genres are left out).\n* For each genre, the \"brief\" is ``\"<genre label>: <genre description from Wikidata>\"``.\n  The scorers only see the Wikipedia lead; the P136 statement is the label.\n* Systems: keyword baseline (the method used before embeddings: the genre's words\n  as theme keywords, whole-word match in the text), ``nomic-embed-text``\n  best-sentence cosine, the combination used by ``opencall`` (keyword 0.6 or\n  calibrated similarity, whichever is higher), popularity (sitelinks) and random.\n* Metrics per genre (AUC, average precision, P@10), then the macro mean over genres.",
+  "population": 284
+}

@@ -33,3 +33,7 @@ index/
 *.faiss
 *.sqlite
 .DS_Store
+
+# downloaded open data, derived indexes and outputs (re-create with `make data`)
+data/
+profiles/*.local.json

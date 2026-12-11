@@ -1,0 +1,29 @@
+{
+  "name": "Example editorial line (illustrative, not Bohème's real profile)",
+  "statement": "Emerging artists from Italy and the rest of Europe working with photography, video, installation and performance.",
+  "weights": {"media": 0.4, "place": 0.3, "generation": 0.2, "network": 0.1},
+  "media": [
+    {"label": "photography", "keywords": ["photograph"]},
+    {"label": "video and moving image", "keywords": ["video", "moving image"]},
+    {"label": "installation", "keywords": ["installation"]},
+    {"label": "performance", "keywords": ["performance art", "performance artist", "performance artists"]},
+    {"label": "new media", "keywords": ["new media", "multimedia", "digital art", "digital artist"], "weight": 0.8}
+  ],
+  "places": [
+    {"label": "Italy", "keywords": ["italy", "italian"], "weight": 1.0},
+    {"label": "Europe", "weight": 0.5, "keywords": [
+      "france", "french", "germany", "german", "spain", "spanish", "portugal", "portuguese", "switzerland", "swiss",
+      "austria", "austrian", "belgium", "belgian", "netherlands", "dutch", "greece", "greek", "poland", "polish",
+      "denmark", "danish", "sweden", "swedish", "norway", "norwegian", "finland", "finnish", "ireland", "irish",
+      "united kingdom", "british", "english", "scottish", "czech", "slovak", "slovenia", "slovenian", "croatia",
+      "croatian", "hungary", "hungarian", "romania", "romanian", "bulgaria", "bulgarian", "serbia", "serbian",
+      "albania", "albanian", "malta", "maltese", "luxembourg", "estonia", "estonian", "latvia", "latvian",
+      "lithuania", "lithuanian"
+    ]}
+  ],
+  "generation": {"born_from": 1980, "born_to": 2003, "soft_years": 10},
+  "network": {"keywords": ["biennale", "biennial", "quadriennale", "manifesta", "documenta", "triennale", "magnum"]},
+  "exclude_deceased": true,
+  "min_score": 0.3,
+  "reference_artists": []
+}
