@@ -10,7 +10,7 @@ PY="${PYTHON:-.venv/bin/python}"
 
 step() { printf '\n== %s\n' "$*"; }
 
-step "1/4 Ambiente Python"
+step "1/5 Ambiente Python"
 if [ ! -x "$PY" ]; then
   python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' \
     || { echo "Serve Python 3.10 o più recente: brew install python"; exit 1; }
@@ -20,7 +20,7 @@ fi
 "$PY" -m pip install --quiet --upgrade pip
 "$PY" -m pip install --quiet -e .
 
-step "2/4 Ollama (embeddings locali, nomic-embed-text)"
+step "2/5 Ollama (embeddings locali, nomic-embed-text)"
 if ! command -v ollama >/dev/null 2>&1; then
   if command -v brew >/dev/null 2>&1; then
     brew install ollama
@@ -40,7 +40,7 @@ if command -v ollama >/dev/null 2>&1; then
   echo "Ollama pronto."
 fi
 
-step "3/4 Dati pubblici (Wikidata via QLever, Getty ULAN): solo la prima volta"
+step "3/5 Dati pubblici (Wikidata via QLever, Getty ULAN): solo la prima volta"
 if [ ! -s data/raw/wikidata_artists.jsonl ] || [ ! -s data/raw/ulan_records.jsonl ]; then
   echo "Primo download: 1 richiesta al secondo per sito, circa 10 minuti. Le volte dopo usa la cache in data/."
   "$PY" -m agent.opendata fetch --ulan-sample 300
@@ -48,7 +48,15 @@ else
   echo "Dati già presenti in data/raw (per riscaricarli: make data)."
 fi
 
-step "4/4 Coda per il bando: $BRIEF"
+step "4/5 Modello di identificazione (data/derived): solo la prima volta"
+if [ ! -s data/derived/matcher_model.json ]; then
+  echo "Modello non ancora calcolato: lo calcolo adesso, circa 1-2 minuti, tutto in locale."
+  "$PY" -m agent.opendata eval-match
+else
+  echo "Modello già presente in data/derived."
+fi
+
+step "5/5 Coda per il bando: $BRIEF"
 "$PY" -m agent.opendata opencall --brief "$BRIEF"
 
 QUEUE=$(ls -td data/out/opencall/*/ | head -1)

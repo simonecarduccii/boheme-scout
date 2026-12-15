@@ -39,6 +39,8 @@ riassume il bando con parole nostre e cita il link ufficiale.
    - la prima volta scarica i dati pubblici da Wikidata (mirror QLever) e un campione di Getty ULAN,
      rispettando robots.txt e una richiesta al secondo per sito. Servono una decina di minuti, poi resta
      tutto in cache in `data/`. Per il campione completo usato nelle valutazioni: `make data`;
+   - se manca `data/derived/matcher_model.json` (checkout pulito), lo calcola con `eval-match`: circa
+     1-2 minuti, solo la prima volta, tutto in locale;
    - legge il brief, filtra chi rispetta i requisiti, scarica l'inizio della voce Wikipedia dei candidati
      migliori e confronta il loro lavoro con il tema, poi scrive la coda.
 
@@ -47,7 +49,7 @@ riassume il bando con parole nostre e cita il link ufficiale.
 3. **Guarda cosa deve comparire nel Terminale.** Le ultime righe sono più o meno queste:
 
    ```text
-   == 4/4 Coda per il bando: briefs/gfi_2027_reti_networks.md
+   == 5/5 Coda per il bando: briefs/gfi_2027_reti_networks.md
    brief: disciplines=['photography'] area=['Italy'] age=up to 35 years old theme=['community', 'social', ...]
     1. 0.63  Alex Marè  — works in photography (role: photographer); citizenship: Italy (Italy); born 1995, ...
    ...
@@ -135,7 +137,9 @@ Il punteggio misura l'aderenza al bando, non il valore artistico. Verificare sem
   da quella data, quindi la coda lo mette in fondo con l'avviso invece di proporlo per primo.
 - **Il tema, per ora, decide poco su questo bando.** 25 candidati su 27 non hanno una voce Wikipedia: il tema
   risulta «non valutabile» e l'ordine lo fanno disciplina, paese ed età, quindi molti punteggi sono uguali
-  (0,63). Però 16 dei 27 hanno un sito ufficiale su Wikidata (`Sito:`). Il passo successivo legge quei siti,
+  (0,63): senza testo esteso il tema vale sempre lo stesso contributo neutro (0,2, nel codice
+  `_theme` in `agent/opendata/affinity.py`), quindi non distingue tra loro i candidati senza voce Wikipedia.
+  È un limite noto, non un errore: la coda lo dichiara con «tema non valutabile». Però 16 dei 27 hanno un sito ufficiale su Wikidata (`Sito:`). Il passo successivo legge quei siti,
   sempre in sola lettura, per rendere valutabile il tema.
 - **La coda è un punto di partenza, non una selezione.** Prima di contattare qualcuno, apri le fonti e il sito.
   Controlla anche i requisiti che i dati pubblici non coprono, come la residenza degli stranieri in Italia o
