@@ -176,6 +176,8 @@ Coverage:
 
 ## Evaluation
 
+For a real open-call walkthrough, see [Prova](docs/PROVA.md).
+
 ```sh
 python -m bench            # or: make bench
 ```
@@ -474,6 +476,13 @@ On this data, `all` produces a graph with 13,732 nodes and 11,871 edges: 8,942 a
 - All affinity checks are proxies until editors provide reference picks. "Fit" is not artistic merit: an editor decides.
 
 ## Ethics and limits
+
+## Limiti
+
+The queue is a starting point, not a selection: verify sources before contacting anyone. Public data
+may not cover requirements such as Italian residence for foreign applicants or exact birth dates.
+Theme matching is limited when candidates lack extended text; in the documented run, 25 of 27 had
+no Wikipedia article and their theme could not be assessed. See [the real-world trial](docs/PROVA.md).
 
 - **Read-only by construction.** There is no code path that types, submits, logs in, likes, follows,
   comments or messages. The only browser operations are GET navigation and scrolling.
